@@ -1,0 +1,144 @@
+{
+  "name": "nodive-agent",
+  "version": "2.1.0",
+  "private": true,
+  "dependencies": {
+    "@tesseract.js-data/eng": "^1.0.0",
+    "electron-updater": "^6.8.11",
+    "sherpa-onnx-node": "^2.0.4",
+    "tesseract.js": "^7.0.0",
+    "uiohook-napi": "^1.5.5"
+  },
+  "devDependencies": {
+    "@fontsource-variable/instrument-sans": "^5.3.1",
+    "@types/node": "^24.19.5",
+    "@types/ws": "^8.18.2",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "gsap": "^3.15.1",
+    "playwright-core": "^1.66.1",
+    "typescript": "^5.9.3",
+    "@anthropic-ai/sdk": "^1.25.0",
+    "exceljs": "^4.4.0",
+    "mammoth": "^1.13.1",
+    "docx": "^9.19.0",
+    "unpdf": "^3.1.0",
+    "ws": "^8.23.4"
+  },
+  "productName": "NoDive Agent",
+  "description": "Real-time desktop agent you steer by voice or text, with any model",
+  "author": "Nikhil Shivaji Padwal",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc && node scripts/build.mjs",
+    "start": "npm run build && electron .",
+    "test": "tsc && node scripts/test.mjs",
+    "test:e2e": "npm run build && node src/tests/e2e/run.mjs",
+    "dist:win": "npm run build && electron-builder --win --x64 --publish never",
+    "dist:mac": "npm run build && electron-builder --mac --publish never",
+    "postinstall": "node scripts/models.mjs"
+  },
+  "optionalDependencies": {
+    "@nut-tree-fork/libnut-darwin": "^2.7.5",
+    "@nut-tree-fork/libnut-linux": "^2.7.5",
+    "@nut-tree-fork/libnut-win32": "^2.7.5"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "build": {
+    "appId": "com.nodive.agent",
+    "productName": "NoDive Agent",
+    "directories": {
+      "output": "release",
+      "buildResources": "assets"
+    },
+    "npmRebuild": false,
+    "files": [
+      "dist/**/*",
+      "assets/icon.png",
+      "assets/win-ui.ps1",
+      "package.json",
+      "!**/*.{map,ts,md,exp,lib,pdb}",
+      "!**/{test,tests,docs,example,examples,benchmarks}/**",
+      "!node_modules/uiohook-napi/{libuiohook,src}/**",
+      "!node_modules/@tesseract.js-data/eng/4.0.0/**",
+      "THIRD_PARTY.md"
+    ],
+    "asarUnpack": [
+      "assets/win-ui.ps1",
+      "**/*.{node,dll,so,dylib}",
+      "node_modules/tesseract.js/**",
+      "node_modules/tesseract.js-core/**",
+      "node_modules/@tesseract.js-data/**"
+    ],
+    "extraResources": [
+      {
+        "from": "models",
+        "to": "models"
+      }
+    ],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "onlyLoadAppFromAsar": true,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "enableCookieEncryption": true,
+      "grantFileProtocolExtraPrivileges": false
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.png",
+      "files": [
+        "!node_modules/@nut-tree-fork/libnut-{linux,darwin}/**",
+        "!node_modules/uiohook-napi/prebuilds/{darwin,linux}-*/**",
+        "!node_modules/uiohook-napi/prebuilds/win32-arm64/**"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "artifactName": "NoDive-Agent-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "NoDive-Agent-Portable-${version}.${ext}"
+    },
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "category": "public.app-category.productivity",
+      "hardenedRuntime": true,
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "NoDive listens to your spoken instructions.",
+        "NSAppleEventsUsageDescription": "NoDive switches and controls windows for you."
+      },
+      "files": [
+        "!node_modules/@nut-tree-fork/libnut-{linux,win32}/**"
+      ]
+    },
+    "publish": null,
+    "electronLanguages": [
+      "en-US",
+      "hi",
+      "mr"
+    ]
+  }
+}

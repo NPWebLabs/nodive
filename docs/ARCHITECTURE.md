@@ -1,0 +1,59 @@
+# How NoDive works
+
+Six engines run side by side. They share an event bus (`src/services/orchestration/event-bus.ts`) and never wait for each other.
+
+| Engine | Where | Runs |
+|---|---|---|
+| Voice | `services/voice/` in its own process, `renderer/scripts/voice.js` | While the microphone is on |
+| Vision | `services/vision/` | While a task runs or you are talking to it. Off at rest and while waiting for the wake word |
+| Intelligence | `services/ai/`, `services/agent/` | While a task runs |
+| Orchestration | `services/orchestration/` | Always |
+| Control | `services/automation/`, `services/filesystem/`, `services/browser/` | One action at a time |
+| Safety | `services/safety/` | Before every action |
+
+## From voice to action
+
+1. An audio worklet sends 32 ms frames over a WebSocket on this computer to the speech process.
+2. `NoiseCleaner` measures the room by its quietest recent moment and removes noise only when the room is loud. It never switches in the middle of a sentence.
+3. `VoiceFocus` decides whether the sound is near enough and whether it is the person in focus. Identity uses the original sound, words use the cleaned sound.
+4. `Segmenter` turns speech into partial text and finished requests, and cuts away another voice that begins or ends in the middle.
+5. `HeadStart` reads the partial text. A finished "open …" followed by another instruction runs at once. The model is then told it is done.
+6. `Agent` sends the request with a screenshot. Each action runs as soon as the model has finished writing it, not when the whole reply is done.
+
+## Learning
+
+1. `Lessons.recall` picks up to five lessons that share words with the request or belong to the app in front. They go along with the first message, as hints.
+2. `Agent` records each step, whether it worked, and what the user corrected.
+3. `reflect` sends that record to the model after the task, apart from the conversation and without screenshots. Quick and simple tasks skip this.
+4. `Lessons.learn` refuses anything about secrets, addresses or approvals, and merges a lesson with one that says nearly the same.
+5. `Lessons.score` counts each lesson as helpful, harmful or neither. After a reflected task the model names which, a short clean task counts as helpful, and an undo by the user counts as harmful.
+6. A replaced lesson starts its count again and keeps the last version that worked. Two harmful uses bring that version back.
+7. `TaskHistory.progress` compares the latest tasks with the ones before. "Finished" is the model's own judgement, so treat it as a guide.
+
+The model itself is not trained. Only the notes it is given get better.
+
+## Who has priority
+
+1. Escape twice, the Stop button, or "stop" from anyone.
+2. Your mouse and keyboard: the task pauses and does not resume by itself.
+3. Your voice: no new action starts while you talk, for at most six seconds.
+4. Approvals and blocked apps.
+5. The task.
+6. Watching the screen, then the robot's animation.
+
+## Clicks
+
+- If the chosen spot looks clearly different from the picture the model saw, nothing is clicked and it gets a new picture.
+- The area is compared before and after. A click that changed nothing is reported, and a third one on the same spot is refused.
+- It is not repeated automatically, because a second click can undo the first.
+
+## Limits
+
+- The model receives single pictures, not video. The screen watcher's frames are compared on this computer and dropped.
+- Offline speech recognition is English. Other languages use the cloud setting.
+- Voice focus was tuned on two synthetic voices. Two similar real voices are harder to tell apart, and Learn my voice helps.
+- Events hold no spoken words, typed text or pictures, and are kept in memory only (the last 300).
+
+## Tests
+
+`npm test` runs the logic tests. `node src/tests/e2e/run.mjs` drives the real app on a virtual Linux display with scripted model replies; `E2E_WAV` and `E2E_TALK` add recorded speech. `src/tests/e2e/windows.mjs` checks the packaged Windows app.

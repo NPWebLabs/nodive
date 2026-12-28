@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'">
+<title>NoDive overlay</title><link rel="stylesheet" href="style.css"></head>
+<body class="overlay"><svg id="ink" xmlns="http://www.w3.org/2000/svg"></svg>
+<div id="paper"></div>
+<svg id="trail" xmlns="http://www.w3.org/2000/svg"></svg>
+<div id="buddy" data-state="gone">
+  <svg id="art" viewBox="0 0 54 54" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <radialGradient id="g-halo"><stop class="c-halo" offset="0" stop-opacity=".55"/><stop class="c-halo" offset=".55" stop-opacity=".2"/><stop class="c-halo" offset="1" stop-opacity="0"/></radialGradient>
+      <linearGradient id="g-rim" x1="0" y1="0" x2=".4" y2="1"><stop class="c-pale" offset="0"/><stop class="c-pale2" offset="1"/></linearGradient>
+      <linearGradient id="g-lit" x1="0" y1="0" x2=".5" y2="1"><stop class="c-pale" offset="0"/><stop class="c-pale" offset=".55"/><stop class="c-shade" offset="1"/></linearGradient>
+      <radialGradient id="g-under" cx=".3" cy=".3" r=".85"><stop class="c-pale" offset="0"/><stop class="c-under" offset=".75"/></radialGradient>
+      <linearGradient id="g-ribbon" x1="14" y1="46" x2="60" y2="60" gradientUnits="userSpaceOnUse"><stop class="c-line" offset="0" stop-opacity=".75"/><stop class="c-line" offset="1" stop-opacity="0"/></linearGradient>
+      <linearGradient id="g-jet" x1="0" y1="0" x2="58" y2="0" gradientUnits="userSpaceOnUse"><stop class="c-glow" offset="0" stop-opacity=".9"/><stop class="c-glow" offset="1" stop-opacity="0"/></linearGradient>
+      <path id="star" d="M0-5C.6-1 1-.6 5 0 1 .6.6 1 0 5-.6 1-1 .6-5 0-1-.6-.6-1 0-5Z"/>
+      <path id="tick" d="M-5 .5-1.500 4 5.500-4"/>
+      <path id="outline" d="M0 4Q0 0 3.600 0 5.300 0 6.600 1.300L41.300 34.800 32.600 42.800 29.500 39.500C21 38.500 12.500 41 10.600 48.400L11.800 53.300H0Z"/>
+    </defs>
+    <g class="waves"><path d="M-6.700 3.900A36 36 0 0 0-6.700 52.100M46.700 3.900A36 36 0 0 1 46.700 52.100"/><path d="M-14.200-2.800A46 46 0 0 0-14.200 58.800M54.200-2.800A46 46 0 0 1 54.200 58.800"/><path d="M-21.600-9.500A56 56 0 0 0-21.600 65.500M61.600-9.500A56 56 0 0 1 61.600 65.500"/></g>
+    <g class="ghosts"><use href="#outline" x="-4" y="1.500"/><use href="#outline" x="4" y="-1.500"/></g>
+    <g id="craft">
+      <circle class="halo" cx="17" cy="28" r="44" fill="url(#g-halo)"/>
+      <path class="ribbon" d="M12.500 49C20 60 30 65 46 65 53 65 58 62 63 57 50 57 37 54 28 40 21 39.500 15 43 12.500 49Z"/>
+      <g class="jet" transform="translate(19 42) rotate(66.700)"><path d="M0-10 58-6V6L0 10Z" fill="url(#g-jet)"/><path class="dash" d="M8-15H40M20-20H52M8 15H46M26 20H56M14-4H44M22 4H60"/></g>
+      <use class="edge" href="#outline"/>
+      <use href="#outline" fill="url(#g-under)"/>
+      <path fill="url(#g-rim)" d="M1.400 4.200Q1.400 1.500 3.700 1.500 4.800 1.500 5.700 2.400L39.300 34.800 32.700 40.900C27 35 22 31.200 16.500 31.200 10.500 31.200 9.500 41 10 47.500L10.500 51.900H1.400Z"/>
+      <path fill="url(#g-lit)" d="M3.300 5 14.200 28.700C9 30 7.300 36 7.500 43L8.100 49.800H3.300Z"/>
+      <path class="facet" d="M4 4.600 35.900 34.800 32.700 37.700C27.500 32.500 22.500 28.800 14.200 28.700Z"/>
+      <use class="shine" href="#outline"/>
+    </g>
+    <g class="rays"><path d="M-3-6-7-14M4-7 6-17M-7 1-16 3M10-3 19-8M-6-3-13-7M9 3 17 5"/></g>
+    <g class="stars"><ellipse cx="18" cy="29" rx="37" ry="13" transform="rotate(-24 18 29)"/><use href="#star" class="s1" x="38" y="6"/><use href="#star" class="s2" x="-13" y="36"/><use href="#star" class="s3" x="48" y="16"/><use href="#star" class="s4" x="42" y="50"/><use href="#star" class="s5" x="16" y="24"/></g>
+    <g class="party"><path class="spark" d="M25 4 29-9M37 21 50 16M-6 19-19 14M-5 41-17 48"/><use href="#tick" x="38" y="5"/><use href="#tick" x="-14" y="29"/><use href="#star" class="s1" x="-10" y="6"/><use href="#star" class="s2" x="18" y="0"/><use href="#star" class="s3" x="45" y="27"/></g>
+    <g class="badge pause" transform="translate(40 7)"><circle r="11"/><path d="M-2.700-4.500v9M2.700-4.500v9"/></g>
+    <g class="badge check" transform="translate(34.500 53)"><circle r="10"/><use href="#tick"/></g>
+  </svg>
+  <span id="say"><i></i><b></b></span>
+  <div id="oops"><svg viewBox="0 0 24 24"><path d="M12 3 22.500 21H1.500Z"/><path class="bang" d="M12 9.500v5.500M12 18v.1"/></svg><span><b>Error:</b> <span></span></span></div>
+</div>
+<script type="module" src="overlay.js"></script></body></html>
