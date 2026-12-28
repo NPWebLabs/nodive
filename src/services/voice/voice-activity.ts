@@ -1,6 +1,6 @@
 import type { VoiceFocus } from './voice-focus.ts';
 import { InstantCommands } from '../agent/instant.ts';
-import { RISKY_HINGLISH, RISKY_PLAIN } from '../safety/risk-words.ts';
+import { risksAbroad } from '../safety/risk-words.ts';
 
 export interface Recognizer {
   detected(frame: Float32Array): boolean;
@@ -18,7 +18,7 @@ export function canStartEarly(text: string): boolean {
   const t = text.trim().replace(/[.,!?…]+$/, '');
   // "scroll down" is complete as it stands. Typed text may go on, so it waits.
   const quick = !/^type\b/i.test(t) && !!new InstantCommands().match(t, { platform: 'win32', app: 'chrome' });
-  return (quick || t.split(/\s+/).length >= 3) && ![HANGING, HIGH_IMPACT, RISKY_HINGLISH, RISKY_PLAIN].some(r => r.test(t));
+  return (quick || t.split(/\s+/).length >= 3) && !HANGING.test(t) && !HIGH_IMPACT.test(t) && !risksAbroad(t);
 }
 
 const PREROLL = 14, SETTLE_MS = 1000, FIRST_CHECK = 25, CHECK_EVERY = 16, WINDOW = 38; // counted in 32 ms frames

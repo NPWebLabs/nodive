@@ -83,6 +83,31 @@ test('instant commands: exact phrases only', () => {
   assert.equal(m('new tab'), null, 'not in a browser'); assert.equal(m('new tab', 'Inbox - Google Chrome')!.input.text, 'ctrl+t'); assert.equal(m('reload', 'Safari', 'darwin')!.input.text, 'cmd+r');
   for (const s of ['open Notepad and type hello', 'open the settings and turn on dark mode', 'type a reply to Anna', 'scroll down until you see the price', 'click the blue button', 'press the send button', 'open a file', 'Write to Priya', 'delete everything']) assert.equal(m(s), null, s);
 });
+test('risk words: each language asks for risky buttons and leaves everyday ones alone', () => {
+  const ask: Record<string, string> = {
+    spanish: 'Enviar|Eliminar|Borrar todo|Comprar ahora|Pagar|Realizar pedido|Publicar|Iniciar sesión|Cancelar suscripción|Contraseña', french: 'Envoyer|Supprimer|Acheter|Payer|Valider la commande|Publier|Se connecter|Mot de passe|Se désabonner',
+    german: 'Senden|Abschicken|Löschen|Loeschen|Entfernen|Jetzt kaufen|Bezahlen|Zahlungspflichtig bestellen|Überweisen|Anmelden|Passwort', portuguese: 'Enviar|Excluir|Apagar|Comprar|Finalizar compra|Pagar|Publicar|Compartilhar|Senha|Cancelar assinatura',
+    russian: 'Отправить|Удалить|Купить|Оплатить|Оформить заказ|Опубликовать|Войти|Пароль|Отписаться|Платёж', arabic: 'إرسال|ارسال|حذف|شراء|ادفع الآن|نشر|تسجيل الدخول|كلمة المرور|إلغاء الاشتراك', hindi: 'भेजें|हटाएं|मिटाएं|खरीदें|ख़रीदें|भुगतान करें|ऑर्डर करें|पासवर्ड|लॉग इन करें',
+    marathi: 'पाठवा|हटवा|काढून टाका|विकत घ्या|पैसे द्या', chinese: '发送|發送|删除|刪除|购买|購買|付款|下单|转账|轉帳|发布|登录|密码|取消订阅', japanese: '送信|削除|購入|支払う|注文を確定|投稿|ログイン|パスワード|退会', korean: '보내기|삭제|구매|결제하기|송금|게시|로그인|비밀번호|구독 취소',
+    hinglish: 'bhej do|bhejo|hata do|hatao|mita do|kharido|kharid lo|bhugtan karo|order karo|jama karo|paise do',
+  }, leave: Record<string, string> = {
+    spanish: 'Buscar|Siguiente|Archivo|Editar|Guardar|Ayuda|Abrir|Cancelar|Ver más|Envidia', french: 'Rechercher|Suivant|Fichier|Modifier|Enregistrer|Aide|Ouvrir|Annuler|Accueil|Voir plus', german: 'Suchen|Weiter|Datei|Bearbeiten|Speichern|Hilfe|Öffnen|Abbrechen|Schließen|Zurück', portuguese: 'Pesquisar|Próximo|Arquivo|Editar|Salvar|Ajuda|Abrir|Cancelar|Não|Início',
+    russian: 'Поиск|Далее|Файл|Изменить|Сохранить|Справка|Открыть|Отмена|Входящие|Главная', arabic: 'بحث|التالي|ملف|تحرير|حفظ|مساعدة|فتح|إلغاء|الرئيسية', hindi: 'खोजें|आगे|फ़ाइल|संपादित करें|सहेजें|मदद|खोलें|रद्द करें|होम', marathi: 'शोधा|पुढे|जतन करा|मदत|उघडा|रद्द करा',
+    chinese: '搜索|下一步|文件|编辑|保存|帮助|打开|取消|首页', japanese: '検索|次へ|ファイル|編集|保存|ヘルプ|開く|キャンセル|ホーム', korean: '검색|다음|파일|편집|저장|도움말|열기|취소|홈|암호화', hinglish: 'popup hatao|banner hata do|ascending order karo|bhejne wala|chrome kholo|neeche jao|hata|dekho',
+    english: 'Search|Next|Bold|Home|Help|Open|Cancel|Don\'t allow|Keep editing',
+  };
+  for (const [l, list] of Object.entries(ask)) for (const label of list.split('|')) assert.equal(kind('left_click', {}, { label }), 'approve', l + ': ' + label);
+  for (const [l, list] of Object.entries(leave)) for (const label of list.split('|')) assert.equal(kind('left_click', {}, { label }), 'allow', l + ': ' + label);
+});
+test('instant commands: amounts, keys and names', () => {
+  const m = (s: string, app = 'Google Chrome') => new InstantCommands().match(s, { platform: 'win32', app }), n = (s: string) => m(s)?.input.scroll_amount;
+  assert.deepEqual(['scroll up 3 times', 'scroll down by 40', 'scroll down a little bit', 'scroll up a lot', 'scroll down half a page', 'go down two pages', 'page up', 'upar jao'].map(n), [3, 30, 2, 12, 4, 16, 8, 5]);
+  assert.deepEqual(['go back', 'open a new tab', 'refresh the page', 'switch to the next tab', 'undo that', 'peeche jao'].map(s => m(s)?.input.text), ['alt+left', 'ctrl+t', 'ctrl+r', 'ctrl+tab', 'ctrl+z', 'alt+left']);
+  assert.deepEqual(['click', 'double-click', 'right click here'].map(s => m(s)?.name), ['left_click', 'double_click', 'right_click']);
+  assert.deepEqual(['Hey NoDive, please open the Calculator app', 'could you launch Visual Studio Code', 'open notes.txt', 'Paint chalu karo'].map(s => m(s)?.input.name), ['Calculator', 'Visual Studio Code', 'notes.txt', 'Paint']);
+  assert.equal(m('open https://a.dev/x?q=1')?.input.url, 'https://a.dev/x?q=1');
+  for (const s of ['', 'open', 'scroll', 'scroll sideways', 'down', 'find this', 'find shoes on this page', 'go back to the inbox', 'go up', 'open it', 'open the file', 'press', 'type', 'type my address', 'undo the last three changes', 'open this and that', 'scroll down\nthen stop']) assert.equal(m(s), null, s);
+});
 test('addresses: no plain http beyond the local network', () => {
   checkBaseUrl('https://api.x.com/v1'); checkBaseUrl('http://127.0.0.1:11434/v1'); checkBaseUrl('http://192.168.1.4:1234/v1');
   for (const u of ['http://api.x.com/v1', 'http://127.0.0.1.evil.com', 'file:///etc', '']) assert.throws(() => checkBaseUrl(u));

@@ -1,4 +1,4 @@
-import { BACKS_OUT, RISKY_HINGLISH, RISKY_PLAIN, RISKY_WORDS } from './risk-words.ts';
+import { backsOut, risksAbroad } from './risk-words.ts';
 
 /** What is known about the screen at the moment an action is about to run. */
 export interface ActionContext {
@@ -27,8 +27,8 @@ const DIALOG = /\b(delete|remove|confirm|permanently|are you sure|overwrite|repl
 export function riskyLabel(label = ''): string | null {
   // Hidden characters could split a word, and icon buttons are often named like "send_button".
   const t = label.normalize('NFC').replace(/’/g, "'").replace(/[\u00ad\u200b-\u200f\u2060-\u2064\ufeff]/g, '').replace(/[\s_]+/g, ' ').trim();
-  if (!t || t.split(' ').length > 6 || (BACKS_OUT.test(t) && !/don'?t save/i.test(t))) return null;
-  return [RISKY, RISKY_WORDS, RISKY_PLAIN, RISKY_HINGLISH].some(r => r.test(t)) ? t : null;
+  if (!t || t.split(' ').length > 6 || (backsOut(t) && !/don'?t save/i.test(t))) return null;
+  return RISKY.test(t) || risksAbroad(t) ? t : null;
 }
 /** Card-like number: 13-19 digits that pass the Luhn check. */
 export function looksLikeCard(text: string) {

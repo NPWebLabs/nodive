@@ -1,78 +1,140 @@
 /**
- * Commands that run at once with no model, key or network: "scroll down", "press ctrl+t", "open Notepad".
- * They go through the same approvals and mode as everything else. A phrase that is only close to one goes to the model.
- * Grammar after Freefall's instant.py (MIT, see THIRD_PARTY.md), plus everyday Hinglish.
+ * Commands that run at once with no model, key or network: "scroll down", "press ctrl+t", "open Notepad", "Chrome kholo".
+ * They go through the same approvals and mode as everything else.
+ *
+ * The request is split into words and looked up. Every word has to be accounted for: one word too many, and the request
+ * goes to the model, which can tell what was meant.
  */
 import { parseCombo } from '../automation/keys.ts';
 
 export interface InstantCall { name: string; input: Record<string, any> }
-const TASKY = /\b(and|then|in|into|on|onto|to|with|for|from|at|about|after|before|until|so|that|which|if|aur|phir|mein|par)\b|[,;:!?]/i;
-const ARTICLE = /^(a|an|the|my|some|this|that|new)\b/i;
-const BROWSER = /(chrome|chromium|edge|firefox|brave|opera|vivaldi|arc|safari|zen browser|duckduckgo)/i;
-const SHORTCUTS: [RegExp, { mac: string; other: string }, boolean][] = [
-  [/^(find|find (on|in) (this |the )?page|(open|show) (the )?find( bar)?)$/, { mac: 'cmd+f', other: 'ctrl+f' }, true],
-  [/^((go )?back|(peeche|piche) jao)$/, { mac: 'cmd+[', other: 'alt+left' }, true],
-  [/^(go forward|aage jao)$/, { mac: 'cmd+]', other: 'alt+right' }, true],
-  [/^((reload|refresh)( (the|this) page)?|refresh karo)$/, { mac: 'cmd+r', other: 'ctrl+r' }, true],
-  [/^((open )?(a )?new tab|naya tab( kholo)?)$/, { mac: 'cmd+t', other: 'ctrl+t' }, true],
-  [/^((go to |switch to )?(the )?next tab|agla tab)$/, { mac: 'ctrl+tab', other: 'ctrl+tab' }, false],
-  [/^((go to |switch to )?(the )?prev(ious)? tab|pichla tab)$/, { mac: 'ctrl+shift+tab', other: 'ctrl+shift+tab' }, false],
-  [/^zoom in$/, { mac: 'cmd+=', other: 'ctrl+=' }, false], [/^zoom out$/, { mac: 'cmd+-', other: 'ctrl+-' }, false],
-  [/^(undo( (that|it|this))?)$/, { mac: 'cmd+z', other: 'ctrl+z' }, false],
-];
-const REPEAT_MS = 15_000;
-const SITE = /^(https?:\/\/\S+|(?:[a-z0-9-]+\.)+(?:com|in|org|net|io|dev|ai|app|co|edu|gov|shop|me|tv|uk|us|info|xyz)(?:\/\S*)?)$/i;
+
+const words = (s: string) => s.split(/\s+/).filter(Boolean);
+const setOf = (s: string) => new Set(words(s));
+/** Several ways to say the same thing, separated by "/". */
+const says = <T>(...rows: [string, T][]) => new Map(rows.flatMap(([ways, value]) => ways.split('/').map(w => [w.trim(), value] as const)));
+
+const COURTESY = ['hey nodive', 'nodive', 'can you', 'could you', 'would you', 'please', 'plz', 'zara'];
+/** With one of these the request has a second part, or describes something instead of naming it. */
+const CONNECTS = setOf('about after and at aur before from for if in into ke ki ko mein on onto or par phir se so that then to until when which while with');
+const VAGUE = setOf('a an another any it my new some that the these this those up');
+const NOT_APPS = setOf('file folder link page tab window');
+
+type Keys = { mac: string; other: string; browser?: boolean };
+/** Keys that mean something else outside a browser are marked, and only used in one. */
+const KEYS = says<Keys>(
+  ['find / find on page / find in page / find on this page / find in this page / open find / show find / open find bar / show find bar', { mac: 'cmd+f', other: 'ctrl+f', browser: true }],
+  ['back / go back / peeche jao / piche jao', { mac: 'cmd+[', other: 'alt+left', browser: true }],
+  ['go forward / aage jao', { mac: 'cmd+]', other: 'alt+right', browser: true }],
+  ['reload / refresh / reload page / refresh page / reload this page / refresh this page / refresh karo', { mac: 'cmd+r', other: 'ctrl+r', browser: true }],
+  ['new tab / open new tab / naya tab / naya tab kholo', { mac: 'cmd+t', other: 'ctrl+t', browser: true }],
+  ['next tab / go to next tab / switch to next tab / agla tab', { mac: 'ctrl+tab', other: 'ctrl+tab' }],
+  ['previous tab / prev tab / go to previous tab / switch to previous tab / pichla tab', { mac: 'ctrl+shift+tab', other: 'ctrl+shift+tab' }],
+  ['zoom in', { mac: 'cmd+=', other: 'ctrl+=' }], ['zoom out', { mac: 'cmd+-', other: 'ctrl+-' }],
+  ['undo / undo it / undo that / undo this', { mac: 'cmd+z', other: 'ctrl+z' }],
+);
+const BROWSERS = ['chrome', 'chromium', 'edge', 'firefox', 'brave', 'opera', 'vivaldi', 'safari', 'arc', 'zen browser', 'duckduckgo'];
+const CLICKS = says(['click / click here / click there / click it / click that / click karo', 'left_click'], ['double click / double click here / double click it', 'double_click'], ['right click / right click here / right click it', 'right_click']);
+
+const WAYS = says(['up / upar / oopar', 'up'], ['down / neeche / niche', 'down']);
+const STEP = 5, PAGE = 8, MOST = 30, REMEMBER_MS = 15_000;
+/** What may follow "scroll down", in wheel steps. A plain number works too. */
+const AMOUNTS = says(
+  [' / more / karo', STEP], ['a bit / a little / a little bit / thoda', 2], ['a lot', 12],
+  ['half a page / half a screen', PAGE / 2], ['a page / one page / a full page / a screen / one screen', PAGE], ['two pages / two screens', PAGE * 2], ['three pages / three screens', PAGE * 3],
+);
+const UNITS = setOf('times steps lines notches');
+const AGAIN = says(['again / more / another / once more / one more time / keep going / keep scrolling / aur / phir se', 1], ['a little more / little more / a bit more / a little bit more / bit more / thoda aur', 0.5]);
+
+const OPENS = setOf('open launch start'), HINDI_OPENS = ['kholo', 'khol do', 'open karo', 'chalu karo'];
+const ENDINGS = setOf('ai app co com dev edu gov in info io me net org shop tv uk us xyz');
+
+/** "youtube.com" or a full address. Not "notes.txt". */
+function isAddress(s: string) {
+  if (/^https?:\/\/\S+$/i.test(s)) return true;
+  const labels = s.split('/')[0].toLowerCase().split('.');
+  return labels.length > 1 && labels.every(l => /^[a-z0-9-]+$/.test(l)) && ENDINGS.has(labels.at(-1)!);
+}
+function dropCourtesy(s: string) {
+  for (let again = true; again;) {
+    again = false;
+    for (const c of COURTESY) {
+      if (s.toLowerCase().startsWith(c) && /^[\s,]/.test(s.slice(c.length))) { s = s.slice(c.length).replace(/^[\s,]+/, ''); again = true; }
+    }
+  }
+  return s.replace(/[\s,]+(?:please|plz)[.!]*$/i, '');
+}
 
 export class InstantCommands {
   private last?: { call: InstantCall; at: number };
   constructor(private now = () => Date.now()) {}
 
   match(text: string, o: { platform: string; app: string }): InstantCall | null {
-    if (text.length > 220 || text.trim().includes('\n')) return null;
-    let s = text.trim().replace(/^((please|zara|hey claude ?dive|claude ?dive|can you|could you)[,\s]+)+/i, '').replace(/[,\s]+(please|plz)[.!]*$/i, '');
-    const site = s.match(/^open\s+(\S+?)\.?$/i)?.[1];
-    if (site && SITE.test(site)) return { name: 'open_url', input: { url: site } };
-    s = s.replace(/[\s.!]+$/, '');
-    const low = s.toLowerCase().replace(/\s+/g, ' ');
+    const asked = text.trim();
+    if (asked.length > 220 || asked.includes('\n')) return null;
+    const request = dropCourtesy(asked), said = words(request);
+    if (said.length === 2 && said[0].toLowerCase() === 'open') { const site = said[1].replace(/\.$/, ''); if (isAddress(site)) return { name: 'open_url', input: { url: site } }; }
 
-    const scroll = this.scroll(low);
-    if (scroll) { this.last = { call: scroll, at: this.now() }; return scroll; }
-    if (this.last && this.now() - this.last.at <= REPEAT_MS) {
-      const less = /^(a )?(little|bit|tiny)( bit)? more$|^thoda aur$/.test(low);
-      if (less || /^(again|once more|one more time|keep (going|scrolling)|more|another|aur|phir se)$/.test(low)) {
-        const { call } = this.last, n = call.input.scroll_amount;
-        this.last.at = this.now();
-        return { name: 'scroll', input: { ...call.input, scroll_amount: less ? Math.max(1, Math.round(n / 2)) : n } };
-      }
-    }
-    if (!/["'“”]/.test(s)) for (const [re, keys, browserOnly] of SHORTCUTS) if (re.test(low)) {
-      return browserOnly && !BROWSER.test(o.app) ? null : { name: 'key', input: { text: o.platform === 'darwin' ? keys.mac : keys.other } };
-    }
-    const click = low.match(/^(?:(double|right)[ -])?click(?: (?:here|there|it|that|karo))?$/);
-    if (click) return { name: click[1] === 'double' ? 'double_click' : click[1] === 'right' ? 'right_click' : 'left_click', input: {} };
+    const s = request.replace(/[\s.!]+$/, ''), all = words(s), low = all.map(w => w.toLowerCase()), phrase = low.join(' ');
+    const scroll = this.scroll(low) ?? this.again(phrase);
+    if (scroll) return scroll;
+    const keys = KEYS.get(phrase) ?? KEYS.get(low.filter(w => w !== 'the' && w !== 'a').join(' '));
+    if (keys) return keys.browser && !BROWSERS.some(b => o.app.toLowerCase().includes(b)) ? null : { name: 'key', input: { text: o.platform === 'darwin' ? keys.mac : keys.other } };
+    const click = CLICKS.get(phrase.replace('-', ' '));
+    if (click) return { name: click, input: {} };
 
-    const [, verb = '', rest = ''] = s.match(/^(\S+)\s+(.+)$/) ?? [];
-    if (/^press$/i.test(verb)) {
-      const combo = rest.replace(/^the /i, '').replace(/ keys?$/i, '').replace(/\s*\+\s*|\s+/g, '+');
-      try { if (combo.split('+').length <= 4) { parseCombo(combo, o.platform); return { name: 'key', input: { text: combo } }; } } catch { /* not a key */ }
-      return null;
-    }
-    if (/^type$/i.test(verb)) {
-      const quoted = rest.match(/^["'“](.+)["'”]$/)?.[1];
-      return quoted ? { name: 'type', input: { text: quoted } } : ARTICLE.test(rest) || TASKY.test(rest) ? null : { name: 'type', input: { text: rest } };
-    }
-    const name = (/^(open|launch|start)$/i.test(verb) ? rest : low.match(/^(.+) (kholo|khol do|open karo|chalu karo)$/) ? s.replace(/ (kholo|khol do|open karo|chalu karo)$/i, '') : '').replace(/^(the|my)\s+/i, '').replace(/\s+(app|application)$/i, '');
-    if (name && name.length <= 60 && name.split(' ').length <= 4 && /^[\p{L}\p{N} .&+-]+$/u.test(name) && !ARTICLE.test(name) && !TASKY.test(name) && !/^(tab|window|it|this|that|up|file|folder|link)$/i.test(name)) return { name: 'open_app', input: { name } };
-    return null;
+    const rest = s.slice(all[0]?.length ?? 0).trim();
+    if (low[0] === 'press' && rest) return this.press(low.slice(1), o.platform);
+    if (low[0] === 'type' && rest) return this.type(rest);
+    if (OPENS.has(low[0])) return this.open(all.slice(1));
+    const hindi = HINDI_OPENS.find(h => phrase.endsWith(` ${h}`));
+    return hindi ? this.open(all.slice(0, -words(hindi).length)) : null;
   }
 
-  private scroll(low: string): InstantCall | null {
-    const make = (dir: string, n: number) => ({ name: 'scroll', input: { scroll_direction: dir, scroll_amount: n } });
-    const m = low.match(/^scroll (up|down)(?: (?:by )?(\d{1,2})(?: (?:times|notches|steps|lines))?| (a (?:little )?bit|a little|a lot|more))?$/);
-    if (m) return make(m[1], m[2] ? Math.max(1, Math.min(30, +m[2])) : m[3]?.includes('lot') ? 12 : m[3] && m[3] !== 'more' ? 2 : 5);
-    const page = low.match(/^(?:(?:scroll|go) (up|down) (?:by )?(half a|a|one|two|three)(?: full)? (?:page|screen)s?|page (up|down))$/);
-    if (page) return make(page[1] ?? page[3], { 'half a': 4, two: 16, three: 24 }[page[2]] ?? 8);
-    const hi = low.match(/^(neeche|niche|upar|oopar)( scroll)?( karo| jao)$/) ?? low.match(/^scroll (neeche|niche|upar|oopar)( karo)?$/);
-    return hi ? make(/^n/.test(hi[1]) ? 'down' : 'up', 5) : null;
+  private scroll(low: string[]): InstantCall | null {
+    let dir: string | undefined, rest: string[] = [];
+    if (low[0] === 'scroll' || (low[0] === 'go' && /page|screen/.test(low.at(-1)!))) { dir = WAYS.get(low[1]); rest = low.slice(2); }
+    else if (low[0] === 'page' && low.length === 2) { dir = WAYS.get(low[1]); rest = ['a', 'page']; }
+    else if (low.length > 1 && !/^(up|down)$/.test(low[0])) { dir = WAYS.get(low[0]); rest = low.slice(1).filter(w => w !== 'scroll' && w !== 'jao'); } // "neeche scroll karo"
+    if (!dir) return null;
+    if (rest[0] === 'by') rest = rest.slice(1);
+    const count = /^\d{1,2}$/.test(rest[0] ?? '') && (rest.length === 1 || (rest.length === 2 && UNITS.has(rest[1]))) ? Math.min(MOST, Math.max(1, +rest[0])) : AMOUNTS.get(rest.join(' '));
+    if (!count) return null;
+    const call = { name: 'scroll', input: { scroll_direction: dir, scroll_amount: count } };
+    this.last = { call, at: this.now() };
+    return call;
   }
+
+  /** "Again" and "a little more" mean something only shortly after a scroll. */
+  private again(phrase: string): InstantCall | null {
+    const share = AGAIN.get(phrase), { last } = this;
+    if (!share || !last || this.now() - last.at > REMEMBER_MS) return null;
+    last.at = this.now();
+    return { name: 'scroll', input: { ...last.call.input, scroll_amount: Math.max(1, Math.round(last.call.input.scroll_amount * share)) } };
+  }
+
+  private press(low: string[], platform: string): InstantCall | null {
+    if (low[0] === 'the') low = low.slice(1);
+    if (/^keys?$/.test(low.at(-1) ?? '')) low = low.slice(0, -1);
+    const combo = low.join('+').replace(/\++/g, '+');
+    if (!combo || combo.split('+').length > 4) return null;
+    try { parseCombo(combo, platform); return { name: 'key', input: { text: combo } }; } catch { return null; } // not a key, perhaps a button
+  }
+
+  /** Words in quotes are typed as they are. Without quotes, "a reply to Anna" is a job for the model. */
+  private type(rest: string): InstantCall | null {
+    const quoted = /^["'“](.+)["'”]$/.exec(rest);
+    return quoted ? { name: 'type', input: { text: quoted[1] } } : this.plainWords(words(rest)) ? { name: 'type', input: { text: rest } } : null;
+  }
+
+  private open(name: string[]): InstantCall | null {
+    if (/^(the|my)$/i.test(name[0] ?? '')) name = name.slice(1);
+    if (name.length > 1 && /^(app|application)$/i.test(name.at(-1)!)) name = name.slice(0, -1);
+    const text = name.join(' ');
+    if (!name.length || name.length > 4 || text.length > 60 || !this.plainWords(name) || !/^[\p{L}\p{N} .&+-]+$/u.test(text)) return null;
+    return name.length === 1 && NOT_APPS.has(text.toLowerCase()) ? null : { name: 'open_app', input: { name: text } };
+  }
+
+  /** One thing, said by its name. */
+  private plainWords(list: string[]) { return !VAGUE.has(list[0].toLowerCase()) && !list.some(w => CONNECTS.has(w.toLowerCase()) || /[,;:!?]/.test(w)); }
 }

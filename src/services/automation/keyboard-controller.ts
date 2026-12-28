@@ -6,7 +6,7 @@ import { parseCombo } from './keys.ts';
 
 const mac = process.platform === 'darwin';
 const win = process.platform === 'win32';
-// Windows 11 Notepad loses and repeats characters typed in bursts (measured by Freefall), so type one at a time there and paste sooner.
+// Windows 11 Notepad loses and repeats characters typed in bursts, so type one at a time there and paste sooner.
 const PASTE_FROM = win ? 60 : 160, CHUNK = win ? 1 : 24, PAUSE = win ? 15 : 8;
 
 export class KeyboardController {
