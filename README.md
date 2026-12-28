@@ -181,8 +181,6 @@ Optional environment variables: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_A
 - **Updates.** Add a `publish` entry under `build` in `package.json`, for example `{ "provider": "github", "owner": "...", "repo": "..." }`. Builds without one do not check for updates. Only ship updates from signed builds.
 - **Speech model licence.** The bundled Kroko model has its own licence: https://huggingface.co/Banafo/Kroko-ASR
 
-Parts of NoDive follow or come from Freefall (MIT). See [THIRD_PARTY.md](THIRD_PARTY.md).
-
 ### Where things are
 
 | Folder | What it does |
