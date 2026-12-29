@@ -7,18 +7,27 @@ import { libnut } from './native.ts';
 export interface Win { handle: number; title: string; rect: Rect }
 const run = (cmd: string, args: string[]) => new Promise<string>((res, rej) => execFile(cmd, args, { timeout: 10_000 }, (e, out, err) => e ? rej(new Error(err.trim() || e.message)) : res(out)));
 
+/** Parts of Windows itself that count as windows but are never what the user works in. */
+const SHELL = /^(TaskbarExtendedUIFlyout|PopupHost|Windows Default Lock Screen|Windows Input Experience)$/;
+
 export class WindowController {
   /** Our own window titles, which are never listed or controlled. */
   readonly own = new Set<string>();
   constructor(private ax: Accessibility) {}
 
   private read(handle: number): Win | null {
-    try { const title = String(libnut.getWindowTitle(handle) ?? '').trim(), rect = libnut.getWindowRect(handle); return title && rect.width > 40 && rect.height > 20 ? { handle, title, rect } : null; } catch { return null; }
+    try { const title = String(libnut.getWindowTitle(handle) ?? '').trim(), rect = libnut.getWindowRect(handle); return title && !SHELL.test(title) && rect.width > 40 && rect.height > 20 ? { handle, title, rect } : null; } catch { return null; }
   }
   list(): Win[] {
     try { return (libnut.getWindows() as number[]).map(h => this.read(h)).filter((w): w is Win => !!w && !this.own.has(w.title)); } catch { return []; }
   }
   active(): Win | null { try { const w = this.read(libnut.getActiveWindow()); return w && !this.own.has(w.title) ? w : null; } catch { return null; } }
+
+  /**
+   * Whether one of our windows really has the keyboard. Electron can go on saying so after Windows has put another app in
+   * front, so there the system's own answer counts.
+   */
+  hasFocus(w: { isFocused(): boolean }): boolean { return w.isFocused() && !(process.platform === 'win32' && this.active()); }
 
   find(title: string): Win {
     const q = String(title ?? '').toLowerCase().trim(), all = this.list();

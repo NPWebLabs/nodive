@@ -8,69 +8,18 @@
 </head>
 <body>
 <main id="shell" data-status="idle">
-  <button id="mascot" aria-label="Open NoDive" title="Click to open, drag to move"></button>
-  <section id="bar" data-size="ask">
+  <button id="mascot" aria-label="Talk to NoDive" title="Click to talk, drag to move"></button>
+  <section id="bar">
     <span id="eye" title="It can see your screen now"><svg viewBox="0 0 24 24"><path d="M3 12s3.500-6 9-6 9 6 9 6-3.500 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.500"/></svg></span>
     <span id="status" role="status"></span><span id="count" hidden></span>
-    <form id="form"><textarea id="input" rows="1" aria-label="What should NoDive do?" placeholder="Tell me what to do"></textarea></form>
-    <button id="chip" title="Change the mode" hidden></button>
     <button id="mic" class="round" aria-pressed="false" aria-label="Turn the microphone on" title="Talk"><svg class="talk" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/></svg><svg class="end" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2.500"/></svg></button>
     <button id="pause" class="icon" aria-label="Pause" title="Pause" hidden><svg viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></svg></button>
     <button id="resume" class="go" title="Give control back. NoDive looks at the screen first, then carries on with what is left." hidden>Resume</button>
     <button id="stop" class="round dark" aria-label="Stop" title="Stop (Escape twice)" hidden><svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2.500"/></svg></button>
-    <button id="expand" class="icon" aria-expanded="false" aria-label="Show more" title="Show more"><svg viewBox="0 0 24 24"><path d="M6 10l6 6 6-6"/></svg></button>
+    <button id="open-control" class="icon" aria-label="Open NoDive Control" title="Open NoDive Control"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="3"/><path d="M4 10h16M10 10v9"/></svg></button>
     <button id="hide" class="icon" aria-label="Hide NoDive" title="Hide. Use the shortcut to bring it back."><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
     <i id="progress" aria-hidden="true"></i>
   </section>
-
-  <section id="approval" role="alertdialog" aria-labelledby="approval-title" hidden>
-    <h2 id="approval-title">Waiting for approval</h2>
-    <p id="approval-reason"></p><p id="approval-app" class="soft"></p>
-    <div class="row"><button id="approve" class="go">Approve</button><button id="decline">Decline</button></div>
-  </section>
-
-  <section id="caption" aria-live="polite" hidden><p id="caption-text"></p><button class="icon small" id="caption-close" aria-label="Hide the message"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button></section>
-
-  <section id="ideas" aria-label="Suggested next steps" hidden></section>
-
-    <section id="top" hidden>
-      <header>
-        <button class="icon" id="back" aria-label="Back" title="Back" hidden><svg viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></svg></button>
-        <h1 id="title">NoDive</h1>
-        <span id="state"><i></i><b></b></span>
-        <button class="icon" data-view="history" aria-label="History" title="History"><svg viewBox="0 0 24 24"><path d="M4.500 12a7.500 7.500 0 1 0 2.300-5.400M4.500 4.500v3.500H8M12 8v4.300l2.800 1.700"/></svg></button>
-        <button class="icon" data-view="settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/></svg></button>
-      </header>
-      <div class="view" id="welcome" hidden></div>
-      <div class="view" id="now">
-        <div id="empty">
-          <p class="lead">What should I do?</p>
-          <p class="soft">These run without a model or a key.</p>
-          <div class="chips"><button data-say="Open Notepad">Open Notepad</button><button data-say="Scroll down">Scroll down</button><button data-say="Open youtube.com">Open youtube.com</button></div>
-        </div>
-        <div id="task" hidden>
-          <div class="head"><p id="request" class="lead"></p><time id="clock"></time></div>
-          <p id="facts" class="soft"></p>
-          <ol id="plan" aria-label="Plan" hidden></ol>
-          <ol id="steps"></ol>
-          <section id="proof" aria-label="Result" hidden><h2></h2><p></p><p class="soft"></p><img alt="The screen when the task ended" hidden></section>
-          <div class="row"><button id="undo" hidden>Undo the last edit</button></div>
-        </div>
-      </div>
-      <div class="view" id="history" hidden>
-        <div id="history-speed" title="Middle value of your last 50 tasks, measured on this computer"></div><p id="load" class="soft"></p><p id="history-usage" class="soft"></p>
-        <div id="tasks"></div>
-        <div class="row"><button id="forget">Forget this conversation</button><button id="clear-history" class="danger">Clear history</button></div>
-      </div>
-      <div class="view" id="settings" hidden></div>
-      <div id="modes">
-        <div role="radiogroup" aria-label="Mode">
-          <button role="radio" data-mode="preview">Preview</button><button role="radio" data-mode="guide">Guide</button><button role="radio" data-mode="background">Background</button><button role="radio" data-mode="drive">Drive</button>
-          <i id="thumb" aria-hidden="true"></i>
-        </div>
-        <p id="mode-note" class="soft"></p>
-      </div>
-    </section>
 </main>
 <script type="module" src="app.js"></script>
 </body>

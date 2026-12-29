@@ -1,6 +1,6 @@
 # NoDive
 
-A desktop agent you steer by voice or text. It sees your screen, uses your mouse and keyboard while you watch, and hands control back the moment you move the mouse. It works with Claude, OpenAI, Gemini, OpenRouter, Groq, Ollama, LM Studio, or any server that speaks the OpenAI chat format.
+A desktop agent you steer by voice or text. It sees your screen, uses your mouse and keyboard while you watch, and hands control back the moment you move the mouse. It works with Claude, OpenAI, Gemini, OpenRouter, Groq, Hugging Face, Ollama, LM Studio, or any server that speaks the OpenAI chat format.
 
 ![NoDive's panel, model settings and learning page](docs/screenshots/app.png)
 
@@ -61,17 +61,18 @@ There is no ready-made installer to download yet, so run it from the source. You
 
 ## The robot at the top of the screen
 
-It rests at the top centre as a small pill. Come near with the mouse to type, click the robot to open the panel, drag it to move it, and double-click it to send it back to the centre. It falls asleep after two quiet minutes. The ✕ hides it; the shortcut brings it back, and a running task carries on while it is hidden.
+It rests at the top centre as a small pill. It shows one line of status and nothing else. Click the robot and talk: it starts working at once. Drag it to move it, and double-click it to send it back to the centre. Everything to read or set is in NoDive Control. It falls asleep after two quiet minutes. The ✕ hides it; the shortcut brings it back, and a running task carries on while it is hidden.
 
 Its face follows the real work: listening, thinking, typing, reading, searching, analysing, speaking, waiting for approval, done or failed. Where several faces fit, it picks one at random.
 
 An eye appears in the pill whenever it looks at your screen.
 
-## The arrow beside your pointer
+## NoDive's own arrow
+
+The arrow is NoDive's, not yours. It does not follow your pointer. It appears while NoDive listens or works, and starts from where it last was.
 
 | It looks like | It means |
 |---|---|
-| A white and teal arrow following your pointer | At rest |
 | Rings on both sides that grow with your voice | Listening |
 | Sparkles around it | Planning the next step |
 | Flying nose first to a spot | Working there |
@@ -79,7 +80,16 @@ An eye appears in the pill whenever it looks at your screen.
 | Red, with one shake and a message | Something went wrong |
 | Green ticks | Done |
 
-To see it only while NoDive listens or works, turn off **Keep the arrow beside my pointer** under Settings, Control.
+If you want it beside your pointer at rest, turn on **Keep the arrow beside my pointer** under Settings, Control. Windows has only one real pointer, so in Drive mode NoDive moves it when it clicks. In Background mode yours stays free.
+
+## NoDive Control
+
+A separate window with the conversation, the steps, results, History, Settings and what NoDive may do. Open it with the shortcut, the tray menu or the window button beside the robot. NoDive cannot see it, and its own clicks and keys never land in it.
+
+- **Ask before a task starts** is off, so NoDive begins as soon as you have spoken. Turn it on and it shows its plan first and waits until you click **Start**, or say "yes" or "start".
+- **What it may use.** Mouse and keyboard, apps, web pages, reading files and changing files can each be Off, Ask (once per task) or Allow. All are on Allow at first. With mouse and keyboard allowed it can still reach apps and pages by clicking.
+- **Sensitive steps** such as sending, buying, deleting and running commands always need a click. The question appears here, and the robot says so. A voice cannot approve them, because it could come from a video.
+- It also shows the conversation, live speech, each step, the last picture your model got, and measured speed. **Test model speed** times your model on a drawn picture.
 
 ## Taking over and handing back
 
@@ -102,7 +112,7 @@ Approvals you gave before do not count after a takeover. In Background mode, mov
 | Waiting for approval | A step needs your click |
 | Task completed, Task failed | The end, with the reason |
 
-At the end the panel shows what it checked, how many steps it did and how many you did, and a picture of the final screen. If it could not confirm the result, it says so instead of "completed". Which steps were yours is the model's judgement from the screen. The picture is not saved.
+At the end NoDive Control shows what it checked, how many steps it did and how many you did, and a picture of the final screen. If it could not confirm the result, it says so instead of "completed". Which steps were yours is the model's judgement from the screen. The picture is not saved.
 
 ## Diagrams
 
@@ -197,7 +207,7 @@ npm run dist:win     # installer and portable .exe, in release/
 npm run dist:mac     # on a Mac
 ```
 
-Optional environment variables: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `GROQ_API_KEY` are used when no key is saved. `NODIVE_DATA` changes the data folder.
+Optional environment variables: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `HF_TOKEN` are used when no key is saved. `NODIVE_DATA` changes the data folder.
 
 ### Before you release it to others
 

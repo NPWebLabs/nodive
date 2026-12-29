@@ -51,6 +51,13 @@ export class OverlayManager {
   private tuck() { clearTimeout(this.hide); this.hide = setTimeout(() => { this.hide = undefined; if (!this.drawn && !this.last) this.win?.hide(); }, 250); }
   private rest() { this.hide = undefined; this.free = true; this.hearing = false; this.last = ''; if (this.enabled() && this.follows()) this.follow(); else { this.tell({ type: 'state', state: 'gone' }); this.tuck(); } }
   private settle(ms: number) { clearTimeout(this.hide); this.hide = setTimeout(() => this.rest(), ms); }
+  /** NoDive's own place on the screen: where it last acted, or below the robot. Used instead of the user's pointer unless they asked it to follow. */
+  private own?: { x: number; y: number };
+  private start(user: { x: number; y: number }) {
+    if (this.follows()) return user;
+    const n = nativeBounds(this.at), { own } = this;
+    return own && own.x >= n.x && own.x < n.x + n.width && own.y >= n.y && own.y < n.y + n.height ? own : { x: Math.round(n.x + n.width / 2), y: Math.round(n.y + n.height * 0.2) };
+  }
   private take() { clearTimeout(this.hide); this.hide = undefined; this.free = false; this.hearing = false; this.at = this.display(); }
   private keep(ms: number) { clearTimeout(this.fade); if (this.drawn) this.fade = setTimeout(() => this.wipe(), ms); } // drawings never outstay their use
   private wipe() { clearTimeout(this.fade); this.drawn = false; this.tell({ type: 'shapes', shapes: [] }); this.tell({ type: 'diagram' }); if (this.free && !this.last) this.tuck(); }
@@ -69,22 +76,23 @@ export class OverlayManager {
   }
   focus(id: string) { this.keep(300_000); this.tell({ type: 'focus', id }); }
   erase() { this.wipe(); }
-  pointer(p: { x: number; y: number }, label: string) { this.take(); this.send({ type: 'pointer', ...this.local(p.x, p.y), label }); }
-  /** Keep the companion in step with the task. It starts from the user's pointer. */
-  state(status: AgentStatus, from: { x: number; y: number }, mode: Mode, theme: string) {
+  pointer(p: { x: number; y: number }, label: string) { this.take(); this.own = p; this.send({ type: 'pointer', ...this.local(p.x, p.y), label }); }
+  /** Keep the companion in step with the task. It starts from its own place. */
+  state(status: AgentStatus, user: { x: number; y: number }, mode: Mode, theme: string) {
     if (status === 'idle') { if (!this.free && !this.hide) this.settle(400); return; }
-    this.take();
+    this.take(); const from = this.start(user);
     this.send({ type: 'state', state: status === 'working' || status === 'analyzing' ? 'thinking' : status, mode, theme, from: this.local(from.x, from.y), ...(status === 'analyzing' && { label: 'Analyzing the screen' }) });
   }
   /** The user has control: say so, and say when NoDive is ready to go on. */
   control(busy: boolean) { if (!this.free && !this.hide) this.tell({ type: 'state', state: 'paused', label: busy ? 'You have control' : 'Ready to resume' }); }
   /** Planning the next step, or carrying one out. */
   mood(state: 'thinking' | 'working', mode: Mode, label = '') { if (!this.free && !this.hide) this.tell({ type: 'state', state, mode, label }); }
-  /** Show that the user is being heard, next to their pointer, with the words so far. */
-  listen(on: boolean, from: { x: number; y: number }, text = '') {
+  /** Show that the user is being heard, with the words so far. */
+  listen(on: boolean, user: { x: number; y: number }, text = '') {
     if (!on) { if (this.hearing) this.settle(150); return; }
     this.take(); this.hearing = true;
-    if (!this.drawn) this.at = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+    if (!this.drawn && this.follows()) this.at = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+    const from = this.start(user);
     this.send({ type: 'state', state: 'listening', label: text, from: this.local(from.x, from.y) });
   }
   /** How loud the user is right now, 0 to 1. */

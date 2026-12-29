@@ -20,9 +20,9 @@ export async function requestPermission(id: PermissionId) {
     await shell.openExternal(`x-apple.systempreferences:com.apple.preference.security?Privacy_${{ screen: 'ScreenCapture', accessibility: 'Accessibility', microphone: 'Microphone' }[id]}`);
   } else if (win && id === 'microphone') await shell.openExternal('ms-settings:privacy-microphone');
 }
-/** Web permissions: the microphone, for our own window only. */
-export function restrictWebPermissions(own: () => WebContents) {
-  const ok = (wc: WebContents | null, p: string, types?: string[]) => wc === own() && p === 'media' && !types?.includes('video');
+/** Web permissions: the microphone, for our own windows only. */
+export function restrictWebPermissions(own: (wc: WebContents | null) => boolean) {
+  const ok = (wc: WebContents | null, p: string, types?: string[]) => own(wc) && p === 'media' && !types?.includes('video');
   session.defaultSession.setPermissionRequestHandler((wc, p, cb, d: any) => cb(ok(wc, p, d?.mediaTypes)));
   session.defaultSession.setPermissionCheckHandler((wc, p, _o, d: any) => ok(wc, p, d?.mediaType ? [d.mediaType] : undefined));
 }

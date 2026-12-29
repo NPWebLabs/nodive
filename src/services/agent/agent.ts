@@ -20,6 +20,8 @@ const INTERNAL = new Set([SUGGEST_TOOL.name, PLAN_TOOL.name, REVIEW_TOOL.name, F
 export interface AgentDeps {
   /** Notes what happens while the user has control. */
   handover?: { begin(): void; end(): Promise<Activity | undefined>; cancel(): void };
+  /** A new task begins, with nothing granted yet. */
+  begin?(): void;
   /** The screen as it is at the very end, and how much it differs from the last picture the model judged, 0 to 1. */
   proof?(): Promise<{ image: Block; changed: number } | null>;
   /** What earlier tasks taught. */
@@ -130,7 +132,7 @@ export class Agent extends EventEmitter {
   private async loop(first: string, head?: Promise<string>, unfinished?: string[]) {
     const s = this.d.settings(), usage: Usage = { input: 0, output: 0, cached: 0 }, began = performance.now(), t: Timing = { first: 0, look: 0, act: 0, actions: 0, total: 0, recovered: 0 };
     let stumbled = false;
-    const { state } = this; state.begin(first);
+    const { state } = this; state.begin(first); this.d.begin?.();
     let finish: { outcome: Exclude<Proof['outcome'], ''>; evidence: string } | undefined, picture: Block | undefined, fresh = false, nudged = -1, rechecked = false, talked = 0, said = '';
     this.stopped = ''; this.inbox = [first]; this.cancelled.clear(); this.noted.clear(); this.ideas = [];
     this.set(unfinished ? 'analyzing' : 'working');
@@ -160,7 +162,7 @@ export class Agent extends EventEmitter {
         else { failure = r.note; this.inbox.push(`${first}\n(Opening it directly failed: ${failure})`); } // the model may know what was meant
       }
       try { provider = this.d.provider(); if (!s.model) throw new Error('Choose a model in Settings.'); }
-      catch (e) { throw new Error(failure || `${(e as Error).message} Until then, simple commands such as “open Notepad” or “scroll down” work without a model.`); }
+      catch (e) { this.inbox = []; /* no model took it, and what is left here would start as a new task */ throw new Error(failure || `${(e as Error).message} Until then, simple commands such as “open Notepad” or “scroll down” work without a model.`); }
       this.d.arm(true);
       let failures = 0, unchanged = 0;
       const hands = s.mode === 'drive' || s.mode === 'background';

@@ -1,0 +1,34 @@
+@import './app.css';
+/* An ordinary window, so it scrolls and has a background, unlike the robot's. */
+html, body { background: color-mix(in srgb, var(--well), var(--card) 35%); }
+body { display: flex; flex-direction: column; }
+header { flex: none; gap: 8px; padding: 12px 18px; background: var(--card); border-bottom: 1px solid var(--line); }
+header h1 { flex: none; margin-right: 6px; } #state { flex: 1; font-size: 14px; }
+#mic { width: auto; height: auto; color: var(--ink); } #mic[aria-pressed=true] { background: var(--tide); color: var(--card); }
+.stop { background: var(--glass); color: var(--on-glass); } .stop:hover { background: color-mix(in srgb, var(--glass), var(--card) 20%); }
+#form { padding: 0; flex: none; align-items: stretch; } #speed dt, #speed dd { background: none; padding: 0; margin: 0; border-radius: 0; font-size: 14px; } section .row + p.soft { margin-top: 9px; } #speed + .row { margin-top: 10px; }
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 340px; }
+.col { min-height: 0; overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 14px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; user-select: text; } .col + .col { padding-left: 0; }
+section { background: var(--card); border-radius: 14px; padding: 15px 17px; flex: none; }
+section > h2 { margin-bottom: 9px; } section > p.soft { margin-top: 9px; }
+#approval { width: auto; flex: none; margin: 16px 18px 0; border-radius: 14px; box-shadow: 0 0 0 2px var(--buoy); display: block; } #approval h2 { font-size: 14px; margin-bottom: 5px; } #approval-reason { font-size: 18px; font-weight: 640; line-height: 1.3; white-space: pre-wrap; overflow-wrap: anywhere; }
+#approval-plan { margin: 9px 0 0; padding-left: 20px; } #approval-plan:empty { display: none; } #approval .row { margin-top: 13px; }
+#talk { flex: 1 0 230px; display: flex; flex-direction: column; } #lines { flex: 1 1 0; min-height: 90px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; scrollbar-width: thin; }
+#lines p { max-width: 85%; overflow-wrap: anywhere; white-space: pre-wrap; } #lines .me { align-self: flex-end; background: var(--well); padding: 7px 12px; border-radius: 12px; } #lines .note { color: var(--ink2); font-size: 13px; }
+#partial { font-style: italic; } #form { display: flex; gap: 8px; margin-top: 11px; } #input { flex: 1; min-width: 0; width: auto; height: 40px; max-height: none; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--raise); }
+#plan { list-style: none; padding: 0; background: none; margin: 0 0 10px; display: grid; gap: 4px; } #plan li { color: var(--ink2); } #plan .active { color: var(--ink); font-weight: 640; } #plan .done::before { content: '✓ '; color: var(--kelp); } #plan .failed::before { content: '✕ '; color: var(--flag); }
+#steps { margin: 0; display: grid; gap: 7px; } #steps li { display: flex; justify-content: space-between; gap: 12px; padding: 0; } #steps li::before { display: none; } #steps li span { overflow-wrap: anywhere; min-width: 0; } #steps em { flex: none; }
+#steps .failed em { color: var(--flag); } #steps .ok em { color: var(--kelp); } #steps .you em { color: var(--buoy-ink); }
+.permit { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; }
+.permit div { display: flex; background: var(--well); border-radius: 9px; padding: 2px; flex: none; } .permit button { background: none; padding: 4px 10px; font-size: 13px; border-radius: 7px; }
+.permit [aria-checked=true] { background: var(--raise); font-weight: 640; box-shadow: 0 1px 3px #0003; } .permit [data-v=off][aria-checked=true] { color: var(--flag); }
+.switch { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 6px 0; cursor: pointer; } .switch input { width: 18px; height: 18px; accent-color: var(--tide); flex: none; }
+#speed div { background: none; padding: 0; }
+dl { display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; margin: 0; } dt { color: var(--ink2); } dd { margin: 0; font-weight: 620; font-variant-numeric: tabular-nums; }
+#look { width: 100%; border-radius: 8px; border: 1px solid var(--line); display: block; }
+@media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr) 300px; } }
+#tabs { display: flex; gap: 2px; margin-right: 8px; } #tabs button { background: none; color: var(--ink2); padding: 6px 12px; } #tabs [aria-current=true] { background: var(--well); color: var(--ink); font-weight: 640; }
+.page { flex: 1; min-height: 0; overflow-y: auto; margin: 18px; padding: 8px 24px 22px; background: var(--card); border-radius: 14px; user-select: text; scrollbar-width: thin; } .page > .stack, #welcome > * { max-width: 620px; } #history { padding-top: 20px; }
+#modes { display: flex; padding: 3px; border: 0; gap: 0; background: var(--well); border-radius: 10px; } #modes button { flex: 1; font-size: 13px; padding: 5px 2px; } #modes [aria-checked=true] { background: var(--raise); box-shadow: 0 1px 3px #0003; }
+#ideas { justify-content: flex-start; margin-top: 10px; } #ideas button { background: var(--well); box-shadow: none; } #facts:empty { display: none; } section > #facts { margin: 0 0 8px; }
+#proof { margin: 12px 0 0; }

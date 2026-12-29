@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url';
 import { app, BrowserWindow, Menu, nativeImage, net, protocol, screen, Tray } from 'electron';
 import type { Rect } from '../shared/types/index.ts';
 import { assetFile, distFile } from '../shared/paths.ts';
+import type { ControlWindow } from './control-window.ts';
 import type { WindowController } from '../services/automation/window-controller.ts';
 import { libnut } from '../services/automation/native.ts';
 import { contains } from '../services/vision/screen-analysis.ts';
@@ -36,6 +37,8 @@ export class WindowManager {
   /** The height asked for. Reading it back from the window is not safe: at 125% scaling it comes back rounded up, and grows with every move. */
   private height = 170;
   quitting = false;
+  /** The dashboard, a second window of ours that must not get NoDive's own clicks and keys either. */
+  control?: ControlWindow;
 
   constructor(private windows: WindowController, private place: { get(): string; set(p: string): void }) {
     windows.own.add(TITLE);
@@ -53,12 +56,12 @@ export class WindowManager {
     void this.win.loadURL(pageUrl('index.html'));
     this.win.once('ready-to-show', () => this.win.showInactive());
   }
-  addTray(toggle: () => void, stop: () => void) {
+  addTray(toggle: () => void, stop: () => void, control: () => void) {
     try {
       this.tray = new Tray(nativeImage.createFromPath(assetFile('icon.png')).resize({ width: 18, height: 18 }));
       this.tray.setToolTip(TITLE);
       this.tray.on('click', toggle);
-      this.tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Show NoDive', click: () => this.show() }, { label: 'Stop the current task', click: stop }, { type: 'separator' }, { label: 'Quit', click: () => { this.quitting = true; app.quit(); } }]));
+      this.tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Show NoDive', click: () => this.show() }, { label: 'Open NoDive Control', click: control }, { label: 'Stop the current task', click: stop }, { type: 'separator' }, { label: 'Quit', click: () => { this.quitting = true; app.quit(); } }]));
     } catch { /* no tray on this desktop */ }
   }
   send(channel: string, ...args: unknown[]) { if (!this.win.isDestroyed()) this.win.webContents.send(channel, ...args); }
@@ -66,18 +69,22 @@ export class WindowManager {
   show() { this.win.showInactive(); }
   /** Give the window keyboard focus for typing, remembering where the user was. */
   takeFocus() {
-    if (!this.win.isFocused()) { const w = this.windows.active(); if (w) this.previous = w.handle; }
+    this.remember();
     this.took = true;
     this.win.setFocusable(true); this.win.show(); this.win.focus();
   }
+  /** The user's own window in front, to go back to. Called now and then, because clicking the dashboard gives no warning. */
+  remember() { const w = this.windows.active(); if (w) this.previous = w.handle; }
   /** Hand focus back so typed keys land in the user's app and never in ours. */
   async releaseFocus() {
-    if (!this.took && !this.win.isFocused() && this.windows.active()) return; // isFocused() alone can be wrong after setFocusable()
+    // blur() would hand the focus to whatever comes next, which can be a hidden part of the taskbar that swallows the next click.
+    if (this.control?.focused) this.took = true;
+    if (!this.took && !this.windows.hasFocus(this.win) && this.windows.active()) return; // isFocused() alone can be wrong after setFocusable()
     this.took = false;
-    this.win.setFocusable(false); this.win.blur();
+    this.win.setFocusable(false); if (this.win.isFocused()) this.win.blur();
     if (this.previous) try { libnut.focusWindow(this.previous); } catch { /* it closed */ }
-    for (let i = 0; i < 10 && this.win.isFocused(); i++) await sleep(20);
-    if (this.win.isFocused()) throw new Error('NoDive still has keyboard focus. Click the target field first.');
+    for (let i = 0; i < 10 && (this.windows.hasFocus(this.win) || this.control?.focused); i++) await sleep(20);
+    if (this.windows.hasFocus(this.win) || this.control?.focused) throw new Error('NoDive still has keyboard focus. Click the target field first.');
     // A key sent before the other window is ready is simply lost.
     for (let i = 0; i < 20 && this.previous && this.windows.active()?.handle !== this.previous; i++) await sleep(25);
     await sleep(90);
@@ -86,11 +93,11 @@ export class WindowManager {
   setStatus(status: string) { if (status === 'working') void this.releaseFocus().catch(() => {}); this.win.setAlwaysOnTop(true, 'screen-saver'); }
 
   async passThrough<T>(p: { x: number; y: number } | null, fn: () => Promise<T>): Promise<T> {
-    const own = this.ownRect(), over = p && own && contains(own, p);
-    if (!over) return fn();
-    this.win.setIgnoreMouseEvents(true);
-    try { return await fn(); } finally { this.win.setIgnoreMouseEvents(false); }
+    if (!p || !this.covers(p)) return fn();
+    this.win.setIgnoreMouseEvents(true); this.control?.ignoreMouse(true);
+    try { return await fn(); } finally { this.win.setIgnoreMouseEvents(false); this.control?.ignoreMouse(false); }
   }
+  covers(p: { x: number; y: number }) { return [this.ownRect(), this.control?.rect()].some(r => !!r && contains(r, p)); }
   ownRect(): Rect | null { if (!this.win.isVisible()) return null; const b = this.win.getBounds(); return process.platform === 'win32' ? screen.dipToScreenRect(this.win, b) : b; }
 
   /** Top centre of the main display, or where the user dragged it if that is still on a screen. */

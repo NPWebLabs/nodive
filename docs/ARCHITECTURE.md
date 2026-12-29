@@ -52,6 +52,13 @@ The model itself is not trained. Only the notes it is given get better.
 
 After a crash, `takeInterrupted` returns the request with its finished steps, and the same review applies.
 
+## The user's limits
+
+1. `AccessControl` (`services/safety/access.ts`) is asked at the top of `ActionExecutor.run`, which every action goes through, also the ones without a model. A tool it does not know counts as mouse and keyboard.
+2. It asks once before the first action of a task, then checks the permission for that tool. The check for sensitive steps (`action-validator.ts`) comes after it and is separate.
+3. `spokenAnswer` accepts whole phrases only. A spoken yes counts for the start of a task and for nothing else. A spoken no always counts.
+4. `ControlWindow` is excluded from capture, listing and focusing. While NoDive clicks a spot under it, the window lets the mouse through, and typing first returns the focus to the user's window.
+
 ## Clicks
 
 - If the chosen spot looks clearly different from the picture the model saw, nothing is clicked and it gets a new picture.
@@ -67,4 +74,4 @@ After a crash, `takeInterrupted` returns the request with its finished steps, an
 
 ## Tests
 
-`npm test` runs the logic tests (`unit.test.ts`) and the takeover tests on a simulated desktop (`takeover.test.ts`). `node src/tests/e2e/run.mjs` drives the real app on a virtual Linux display with scripted model replies; `E2E_WAV` and `E2E_TALK` add recorded speech. `src/tests/e2e/windows.mjs` checks the packaged Windows app.
+`npm test` runs the logic tests (`unit.test.ts`) and the takeover tests on a simulated desktop (`takeover.test.ts`), and the limits (`access.test.ts`). `node src/tests/e2e/run.mjs` drives the real app on a virtual Linux display with scripted model replies; `E2E_WAV` and `E2E_TALK` add recorded speech. `src/tests/e2e/windows.mjs` checks the packaged Windows app.

@@ -45,7 +45,7 @@ export class ClaudeClient implements Provider {
   async listModels() { try { const ids: string[] = []; for await (const m of this.client.models.list({ limit: 100 })) ids.push(m.id); return ids; } catch (e) { throw this.explain(e); } }
 
   async turn(req: TurnRequest): Promise<TurnResult> {
-    let effort = this.cfg.effort;
+    let effort = this.cfg.effort === 'minimal' ? 'low' : this.cfg.effort; // low is the least it offers
     for (;;) {
       const tier = tierFor(this.cfg.model);
       let emitted = false;

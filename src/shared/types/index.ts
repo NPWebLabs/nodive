@@ -28,13 +28,15 @@ export interface Provider {
 }
 
 export type Mode = 'preview' | 'guide' | 'background' | 'drive';
+/** "ask" means once per task. */
+export type Permit = 'allow' | 'ask' | 'off';
 export interface Settings {
   mode: Mode;
   theme: 'auto' | 'light' | 'dark';
   provider: string;
   baseUrl: string;
   model: string;
-  effort: '' | 'low' | 'medium' | 'high';
+  effort: '' | 'minimal' | 'low' | 'medium' | 'high';
   vision: boolean;
   coordinates: 'auto' | 'pixels' | 'thousand';
   maxSteps: number;
@@ -56,6 +58,15 @@ export interface Settings {
   shareWindows: boolean;
   clickPause: number;
   approval: 'sensitive' | 'every';
+  /** Ask before a task does its first action. */
+  askStart: boolean;
+  /** That question may be answered by voice. */
+  voiceStart: boolean;
+  mayPointer: Permit;
+  mayApps: Permit;
+  mayWeb: Permit;
+  mayRead: Permit;
+  mayFiles: Permit;
   blockedApps: string;
   mouseSpeed: number;
   monitor: string;

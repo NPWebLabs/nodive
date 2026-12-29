@@ -2,7 +2,8 @@ import type { Block, Rect, Settings, Shape } from '../../shared/types/index.ts';
 import { LOOKING } from '../../shared/constants/looking.ts';
 import { sleep } from '../ai/streaming.ts';
 import { COMPUTER_ACTIONS } from '../ai/claude/computer-use.ts';
-import type { ApprovalManager } from '../safety/approval-manager.ts';
+import type { Approval, ApprovalManager } from '../safety/approval-manager.ts';
+import type { AccessControl } from '../safety/access.ts';
 import type { Takeover } from '../safety/emergency-stop.ts';
 import { FILE_TOOLS, type Files } from '../filesystem/files.ts';
 import type { WebReader } from '../browser/web-reader.ts';
@@ -28,6 +29,8 @@ export interface ExecutorHost {
   releaseFocus(): Promise<void>;
   /** Where our own window is, in native coordinates, or null when hidden. */
   ownRect(): Rect | null;
+  /** Is one of our own windows over this spot? */
+  covers(p: { x: number; y: number }): boolean;
   onApproval(waiting: boolean): void;
 }
 type Point = { x: number; y: number };
@@ -62,7 +65,7 @@ export class ActionExecutor {
   private elements: { rect: Rect; label: string; frame: Frame }[] = [];
   private typed = '';
   private parts = new Set<string>();
-  constructor(private d: { host: ExecutorHost; screen: ScreenCapture; mouse: MouseController; keyboard: KeyboardController; windows: WindowController; ax: Accessibility; approvals: ApprovalManager; takeover: Takeover; files: Files; web: WebReader }) {}
+  constructor(private d: { host: ExecutorHost; screen: ScreenCapture; mouse: MouseController; keyboard: KeyboardController; windows: WindowController; ax: Accessibility; approvals: ApprovalManager; access: AccessControl; takeover: Takeover; files: Files; web: WebReader }) {}
 
   blockedRects(): Rect[] {
     const names = this.d.host.settings().blockedApps.split(/[,\n]/).map(s => s.trim().toLowerCase()).filter(Boolean);
@@ -98,6 +101,10 @@ export class ActionExecutor {
       signal.throwIfAborted();
       if ('_invalid' in input) throw new Error('The arguments were not valid JSON.');
       const { d } = this, map = this.mapper(), s = d.host.settings();
+      // The user's own limits come first. Nothing below runs without them.
+      const may = await d.access.check(name, describe(name, input, s.saveTypedText), signal);
+      if (may.refusal) return { content: text(may.refusal), isError: true };
+      if (may.asked) { await d.host.releaseFocus(); await sleep(120, signal); }
       if (name === 'read_web_page') { onLabel(describe(name, input)); return { content: text(await d.web.read(String(input.url ?? ''), signal)) }; }
       if (FILE_TOOLS.has(name)) return await this.onFiles(name, input, signal, onLabel, s);
       let targets = [input.start_coordinate, input.coordinate].filter(Boolean).map(c => map.toScreen(c));
@@ -122,7 +129,8 @@ export class ActionExecutor {
 
       const base = describe(name, input, s.saveTypedText);
       onLabel(base);
-      let ctx = await this.context(name, input, targets);
+      const read = () => d.host.passThrough(targets.at(-1) ?? null, () => this.context(name, input, targets)); // the control below our own window, not ours
+      let ctx = await read();
       if (ctx.label && ctx.label.length < 60 && /click/.test(name)) onLabel(`${base} “${ctx.label}”`);
       if (s.mode === 'guide' && !LOOKING.test(name)) return { content: text('Guide mode is on, so you cannot act. Show the user with annotate and explain in words.'), isError: true };
       if (name === 'request_approval' && s.mode === 'preview') return { content: text('Preview mode: the user would be asked here.') };
@@ -145,7 +153,7 @@ export class ActionExecutor {
         // Time passed while the user decided, so make sure this is still the same button.
         await d.host.releaseFocus();
         for (let n = 0; n < 12 && d.windows.active()?.title !== ctx.title; n++) await sleep(50, signal); // focus returns a moment after the click
-        const again = await this.context(name, input, targets);
+        const again = await read();
         if (again.label !== ctx.label || again.title !== ctx.title) return { content: text('The screen changed while waiting for approval, so nothing was done. Look again.'), isError: true, acted: true };
         ctx = again;
       }
@@ -181,8 +189,8 @@ export class ActionExecutor {
   /** Act through accessibility only: the pointer stays put and the user can keep working. Windows only. */
   private async inBackground(name: string, i: Record<string, any>, targets: Point[], label: string): Promise<Outcome> {
     if (process.platform !== 'win32') throw new Error('Background mode works on Windows only. Tell the user to choose Drive.');
-    const at = targets.at(-1), own = this.d.host.ownRect(), { ax } = this.d;
-    if (at && own && contains(own, at)) throw new Error('NoDive\'s own window covers that spot. Ask the user to move it.');
+    const at = targets.at(-1), { ax } = this.d;
+    if (at && this.d.host.covers(at)) throw new Error('NoDive\'s own window covers that spot. Ask the user to move it.');
     if (at) this.d.host.overlay.pointer(at, label);
     if (name === 'left_click') { const r = await ax.call('press', at!, 4000); return { content: text(r === 'field' ? 'The field is ready. Type into it now.' : 'Pressed.'), acted: true }; }
     if (name === 'type') { await ax.call('fill', { text: String(i.text ?? '') }, 4000); return { content: text('Filled in.'), acted: true }; }
@@ -192,8 +200,12 @@ export class ActionExecutor {
 
   private async ask(reason: string, ctx: ActionContext, signal: AbortSignal, at?: Point) {
     if (at) this.d.host.overlay.pointer(at, 'Waiting for you');
+    return this.question({ kind: 'step', reason }, ctx.title ?? ctx.process ?? '', signal);
+  }
+  /** Hold the task until the user has answered. */
+  async question(a: Pick<Approval, 'kind' | 'reason' | 'plan'>, app: string, signal: AbortSignal) {
     this.d.host.onApproval(true);
-    try { return await this.d.approvals.request(reason, ctx.title ?? ctx.process ?? '', signal); } finally { this.d.host.onApproval(false); }
+    try { return await this.d.approvals.request(a.reason, app, signal, a); } finally { this.d.host.onApproval(false); }
   }
   private mapper() { return new CoordinateMapper(nativeBounds(this.d.screen.display), usesThousandGrid(this.d.host.settings())); }
 
