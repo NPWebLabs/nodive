@@ -79,7 +79,12 @@ export interface Settings {
 }
 /** Milliseconds, measured on this computer. */
 export interface Timing { first: number; look: number; act: number; actions: number; total: number; recovered: number }
-export interface PlanStep { title: string; status: 'pending' | 'active' | 'done' | 'failed' }
-export type AgentStatus = 'idle' | 'working' | 'approval' | 'paused';
+export interface PlanStep { title: string; status: 'pending' | 'active' | 'done' | 'failed'; by?: 'user' }
+/** "paused" means the user has control. "analyzing" means control came back and the fresh screen is being judged. */
+export type AgentStatus = 'idle' | 'working' | 'approval' | 'paused' | 'analyzing';
+/** What was noticed while the user had control. Counts and titles, never what was typed. */
+export interface Activity { ms: number; clicks: number; keys: number; scrolled: boolean; windows: string[]; /** Share of the screen that differs, 0 to 1. */ changed: number | null }
+/** How a task ended, and what shows it. The picture is kept in memory until the next task and never saved. */
+export interface Proof { outcome: 'done' | 'partly' | 'failed' | 'waiting' | 'unconfirmed' | ''; evidence: string; byUser: string[]; byNodive: number; image?: string }
 export interface Rect { x: number; y: number; width: number; height: number }
 export type Shape = { kind: 'circle' | 'rect' | 'highlight' | 'arrow' | 'text'; x: number; y: number; x2?: number; y2?: number; text?: string };

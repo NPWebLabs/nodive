@@ -21,6 +21,8 @@ export class ScreenCapture {
   constructor(private opts: { monitor(): string; thousand(): boolean; blocked(): Rect[]; /** Show the model only this window, or null for the whole screen. */ only?(): Rect | null }) {}
   /** The frame the model decides on, until something is done with it. */
   basis?: Frame;
+  /** Fingerprint of the last picture given to the model, to tell at the end whether it judged the screen as it is. */
+  judged?: Uint8Array;
   get display() { return pickDisplay(this.opts.monitor()); }
   /** Forget what the model has seen, so the next screenshot is always sent in full. */
   forget() { this.sent = ''; this.basis = undefined; }
@@ -77,7 +79,7 @@ export class ScreenCapture {
   }
   /** Screenshot for the model, or null when it already has an identical one. */
   update(f: Frame): Block | null {
-    this.basis = f;
+    this.basis = f; this.judged = f.sig;
     const hash = createHash('sha1').update(f.bitmap.data).digest('hex');
     if (this.sent === hash) return null;
     this.sent = hash;

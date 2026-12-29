@@ -48,6 +48,7 @@ export function describe(name: string, i: Record<string, any>, keepText = true):
     case 'open_app': return `Open ${i.name}`; case 'open_url': return `Open ${i.url}`; case 'list_windows': return 'List open windows'; case 'focus_window': return `Switch to ${i.title}`;
     case 'window_control': return `${String(i.action).replace(/^./, c => c.toUpperCase())} ${i.title}`; case 'annotate': return i.shapes?.length ? 'Draw on the screen' : 'Clear the drawings'; case 'request_approval': return 'Ask for approval';
     case 'show_diagram': return 'Draw a diagram'; case 'focus_diagram': return 'Explain the diagram'; case 'clear_screen': return 'Clear the drawings';
+    case 'review_screen': return 'Check what changed'; case 'finish_task': return 'Check the result';
     case 'read_web_page': return `Read ${hostOf(i.url)}`; case 'list_folder': return `Look in ${leaf(i.path)}`; case 'find_files': return `Search files for “${String(i.query).slice(0, 40)}”`; case 'read_file': return `Read ${leaf(i.path)}`;
     case 'write_file': return `Write ${leaf(i.path)}`; case 'edit_file': return `Edit ${leaf(i.path)}`; case 'create_folder': return `Create the folder ${leaf(i.path)}`; case 'move_file': return `Move ${leaf(i.from)} to ${leaf(i.to)}`; case 'delete_file': return `Delete ${leaf(i.path)}`;
     default: return name;
@@ -115,6 +116,8 @@ export class ActionExecutor {
         const o = basis.mapper.screen, k = basis.bitmap.width / o.width, p = targets.at(-1)!, now = await d.screen.grab();
         if (this.moved !== d.screen.basis && changeNear(basis.bitmap, now.bitmap, { x: (p.x - o.x) * k, y: (p.y - o.y) * k }, 150 * k, 70 * k) > 0.4) { this.moved = now; d.screen.basis = now; throw Object.assign(new Error('That spot has changed since your last screenshot, so nothing was clicked. Look again and choose the spot from the new picture.'), { acted: true }); }
       }
+      // The same for the keyboard: a window that came up since the last picture would get the keys instead.
+      if (basis && this.front && /^(type|key|hold_key)$/.test(name) && s.mode === 'drive') { const now = d.windows.active(); if (now && now.handle !== this.front) { this.front = now.handle; throw Object.assign(new Error('Another window came to the front since your last screenshot, so nothing was typed. Look again and make sure the right window has the focus.'), { acted: true }); } }
       if (!LOOKING.test(name)) d.screen.basis = undefined;
 
       const base = describe(name, input, s.saveTypedText);
@@ -157,6 +160,9 @@ export class ActionExecutor {
     }
   }
   private moved?: Frame;
+  private front?: number;
+  /** The model has just been given a picture. Remember which window it showed in front. */
+  looked() { this.front = this.d.windows.active()?.handle; }
   private dud = { name: '', x: 0, y: 0, times: 0 };
 
   private async onFiles(name: string, input: Record<string, any>, signal: AbortSignal, onLabel: (l: string) => void, s: Settings): Promise<Outcome> {
@@ -233,7 +239,7 @@ export class ActionExecutor {
       case 'hold_key': await keyboard.hold(String(i.text), seconds(i.duration, 30), signal); return done();
       case 'wait': await sleep(seconds(i.duration, 30) * 1000, signal); return done();
       case 'cursor_position': { const [x, y] = this.mapper().toModel(mouse.position()); return { content: text(`X=${x}, Y=${y}`) }; }
-      case 'screenshot': { const f = await screen.grab(); screen.forget(); return { content: [screen.update(f)!] }; }
+      case 'screenshot': { const f = await screen.grab(); screen.forget(); this.looked(); return { content: [screen.update(f)!] }; }
       case 'zoom': {
         const f = await screen.grab(), r = i.region ?? [], a = f.mapper.toScreen(r.slice(0, 2)), b = f.mapper.toScreen(r.slice(2, 4));
         if (b.x <= a.x || b.y <= a.y) throw new Error('region must be [x0, y0, x1, y1] with x1 > x0 and y1 > y0.');

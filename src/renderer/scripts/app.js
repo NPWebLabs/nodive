@@ -8,6 +8,7 @@ const { call, on } = window.dive, $ = id => document.getElementById(id);
 const shell = $('shell'), input = $('input'), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const MODES = { preview: ['Preview', 'Shows where it would act. Nothing is clicked or typed.'], guide: ['Guide', 'Points and explains. You do the clicking.'], background: ['Background', 'Works in the app while your pointer stays free. Buttons, empty fields and scrolling only.'], drive: ['Drive', 'Uses your mouse and keyboard. Move the mouse to take over.'] };
 const CHECK = '<svg viewBox="0 0 24 24"><path class="y" d="M6 12.500l4 4 8-9"/><path class="x" d="M8 8l8 8M16 8l-8 8"/></svg>';
+let busyUser = true;
 let state, status = 'idle', result = '', reply = '', step = '', app = '', usage = null, approval = null, view = null, started = 0, steps = new Map();
 
 const mic = new Microphone(on => { void call('listening', on); micChanged(on); }, showError, () => state.settings.micId, () => state.settings.focusVoice !== 'off');
@@ -51,7 +52,7 @@ const dozing = () => state.settings.wakeWord && mic.on && Date.now() > heard;
 function hear(ms = 12_000) { heard = Date.now() + ms; if (status === 'idle') { showStatus(); feel(); } setTimeout(() => { if (status === 'idle' && dozing()) { showStatus(); feel(); } }, ms + 50); }
 function feel(mood, ms) {
   clearTimeout(feeling);
-  robot.set(mood ?? { approval: 'warning', paused: 'idle', working: speechSynthesis.speaking ? 'speaking' : 'thinking', idle: speechSynthesis.speaking ? 'speaking' : mic.on && !dozing() ? 'listening' : 'idle' }[status], mood === 'listening');
+  robot.set(mood ?? { approval: 'warning', paused: 'idle', analyzing: 'reading', working: speechSynthesis.speaking ? 'speaking' : 'thinking', idle: speechSynthesis.speaking ? 'speaking' : mic.on && !dozing() ? 'listening' : 'idle' }[status], mood === 'listening');
   if (ms) feeling = setTimeout(() => feel(), ms);
 }
 const appear = target => { if (!calm) gsap.fromTo(target, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.18, clearProps: 'all' }); };
@@ -65,14 +66,16 @@ function caption(text, error = false) {
 function showError(message) { caption(message, true); }
 function setStatus(text) { if ($('status').textContent !== text) { $('status').textContent = text; $('status').title = text; fit(); } }
 
+/** Words for how the last task ended. Only a checked result is called completed. */
+const RESULTS = { done: ['Task completed', 'good'], failed: ['Task failed', 'bad'], partly: ['Partly done', 'bad'], unconfirmed: ['Not confirmed', 'you'], waiting: ['Needs your answer', 'you'], stopped: ['Stopped', ''] };
 function showStatus(reason = '') {
   shell.dataset.status = status;
-  const idle = status === 'idle', [word, tone] = { idle: mic.on ? [dozing() ? 'Say “NoDive”' : 'Listening', 'busy'] : result === 'done' ? ['Done', 'good'] : result === 'failed' ? ['Failed', 'bad'] : ['Ready', ''], working: ['Working', 'busy'], paused: ['Paused', 'busy'], approval: ['Waiting for you', 'busy'] }[status];
+  const idle = status === 'idle', [word, tone] = { idle: mic.on ? [dozing() ? 'Say “NoDive”' : 'Listening', 'busy'] : result ? RESULTS[result] : ['Ready', ''], working: ['AI working', 'busy'], analyzing: ['Analyzing screen', 'busy'], paused: busyUser ? ['Human control', 'you'] : ['Ready to resume', 'you'], approval: ['Waiting for approval', 'you'] }[status];
   $('state').dataset.tone = tone; $('state').lastElementChild.textContent = word;
-  $('stop').hidden = idle; $('pause').hidden = status !== 'working'; $('resume').hidden = status !== 'paused'; $('mic').hidden = !idle && !mic.on;
+  $('stop').hidden = idle; $('pause').hidden = status !== 'working' && status !== 'analyzing'; $('resume').hidden = status !== 'paused'; $('mic').hidden = !idle && !mic.on;
   $('chip').hidden = !idle || !!view || state.settings.mode === 'drive';
   input.placeholder = idle ? (mic.on ? 'Listening' : 'Tell me what to do') : 'Change or add something';
-  setStatus({ idle: word, working: step || 'Understanding your request', paused: 'Paused', approval: 'Waiting for you' }[status]);
+  setStatus({ idle: word, working: step || 'Understanding your request', analyzing: 'Analyzing the screen', paused: busyUser ? 'You have control' : 'Ready to resume', approval: 'Waiting for approval' }[status]);
   facts(); resize();
 }
 setInterval(() => { if (mic.on && status === 'idle' && mic.level > 0.01) void call('level', mic.level); }, 80);
@@ -89,10 +92,10 @@ function showStep(s) {
   }
   const { li } = e, waiting = s.state === 'running' && status === 'approval';
   if (s.state === 'running' && !e.from) e.from = Date.now();
-  li.className = waiting ? 'waiting' : s.state;
+  li.className = waiting ? 'waiting' : s.by === 'user' ? 'ok you' : s.state;
   const b = document.createElement('b'); b.textContent = s.label; li.children[1].replaceChildren(b);
   if (s.note) { const n = document.createElement('small'); n.textContent = s.note; li.children[1].append(n); }
-  li.children[2].replaceChildren(s.state === 'ok' || s.state === 'failed' ? `${((Date.now() - (e.from || Date.now())) / 1000).toFixed(1)} s` : waiting ? 'needs you' : '');
+  li.children[2].replaceChildren(s.by === 'user' ? 'by you' : s.state === 'ok' || s.state === 'failed' ? `${((Date.now() - (e.from || Date.now())) / 1000).toFixed(1)} s` : waiting ? 'needs you' : '');
   if (s.state === 'pending') { const c = document.createElement('button'); c.textContent = 'Cancel'; c.onclick = () => { c.disabled = true; void call('cancelStep', s.id); }; li.children[2].append(c); }
   li.firstChild.title = { pending: 'Waiting', running: 'Running', ok: 'Done', failed: 'Failed', cancelled: 'Cancelled' }[s.state];
   const pane = $('now'); if (pane.scrollHeight - pane.scrollTop - pane.clientHeight < 140) pane.scrollTop = pane.scrollHeight;
@@ -108,23 +111,34 @@ function ideas(list) {
 }
 $('undo').onclick = async () => { try { const r = await call('undo'); caption(r.message); $('undo').hidden = !r.left; } catch (e) { showError(e.message); } };
 let lastStep, heldMic = false, planned = [];
+/** What was done, by whom, and what shows it. */
+function showProof(p, status) {
+  const e = $('proof'), [title, , soft, img] = [e.children[0], e.children[1], e.children[2], e.children[3]], worth = p && (p.outcome || p.byUser.length);
+  e.hidden = !worth; img.hidden = !p?.image; if (p?.image) img.src = p.image; else img.removeAttribute('src');
+  if (!worth) return;
+  title.textContent = p.outcome ? RESULTS[p.outcome][0] : status === 'stopped' ? 'Stopped' : 'Result';
+  e.children[1].textContent = p.evidence ? `${p.outcome === 'done' ? 'Checked: ' : ''}${p.evidence}` : p.outcome === 'unconfirmed' ? 'The model did not confirm the result on the screen. Please check it yourself.' : '';
+  const n = (k, who) => `${k} ${k === 1 ? 'step' : 'steps'} by ${who}`;
+  soft.textContent = `${n(p.byNodive, 'NoDive')}, ${n(p.byUser.length, 'you')}.${p.image ? ' The picture shows the screen at the end. It is not saved.' : ''}`;
+}
 function showPlan(list) {
   planned = list; const done = list.filter(p => p.status === 'done').length, at = Math.min(list.length, done + (list.some(p => p.status === 'active') ? 1 : 0));
   $('plan').hidden = $('count').hidden = !list.length; $('count').textContent = `${at}/${list.length}`; $('count').title = `Stage ${at} of ${list.length}`;
   $('progress').style.width = list.length ? `${Math.max(4, done / list.length * 100)}%` : '0';
-  $('plan').replaceChildren(...list.map(p => { const li = document.createElement('li'); li.className = p.status; li.textContent = p.title; return li; })); fit();
+  $('plan').replaceChildren(...list.map(p => { const li = document.createElement('li'); li.className = p.status; li.textContent = p.by === 'user' ? `${p.title} (by you)` : p.title; return li; })); fit();
 }
 const events = {
   user: e => {
     reply = '';
-    if (status === 'idle') { $('steps').replaceChildren(); steps.clear(); usage = null; step = ''; result = ''; showPlan([]); started = Date.now(); $('clock').textContent = '0:00'; $('request').textContent = e.text; } else { $('request').textContent += `\n${e.text}`; feel('attention', 900); }
+    if (status === 'idle') { $('steps').replaceChildren(); steps.clear(); usage = null; step = ''; result = ''; showPlan([]); showProof(null); started = Date.now(); $('clock').textContent = '0:00'; $('request').textContent = e.text; } else { $('request').textContent += `\n${e.text}`; feel('attention', 900); }
     $('empty').hidden = true; $('task').hidden = false; ideas([]); $('undo').hidden = true; caption('');
     if (view && view !== 'now' && view !== 'welcome') open('now');
   },
   status: e => {
-    const was = status; status = e.status; app = e.app || app; showStatus(e.reason); awake(); if (status === 'paused') feel('attention', 1500); else if (status !== 'idle') feel();
-    if (status === 'paused') caption(`${e.reason || 'Paused'}, so I stopped. Press Resume when you are ready.`); else if (was === 'paused') caption('');
+    const was = status; status = e.status; if (status === 'paused' && was !== 'paused') busyUser = true; app = e.app || app; showStatus(e.reason); awake(); if (status === 'paused') feel('attention', 1500); else if (status !== 'idle') feel();
+    if (status === 'paused') caption(`${e.reason || 'You took over'}, so you have control. Do as much as you like, then press Resume. I will look at the screen first and carry on with what is left.`); else if (was === 'paused') caption('');
     if (lastStep?.state === 'running') showStep(lastStep); },
+  control: e => { busyUser = e.busy; if (status === 'paused') showStatus(); },
   step: e => { app = e.app || app; lastStep = e.step; showStep(e.step); facts(); },
   plan: e => { showPlan(e.steps); if (status === 'working') feel('analyzing'); },
   watching: e => $('bar').classList.toggle('watching', e.on),
@@ -136,9 +150,9 @@ const events = {
   reply: () => { speaker.end(); reply = ''; },
   usage: e => { usage = e.usage; facts(); },
   done: e => {
-    result = e.status; lastStep = undefined; $('count').hidden = true; $('progress').style.width = '0';
+    result = RESULTS[e.proof?.outcome] ? e.proof.outcome : e.status === 'stopped' ? '' : e.status; lastStep = undefined; showProof(e.proof, e.status); $('count').hidden = true; $('progress').style.width = '0';
     const sure = steps.size || planned.length;
-    feel(e.status === 'failed' ? 'error' : e.status !== 'done' ? 'idle' : /\?\s*$/.test(e.summary ?? '') ? 'confused' : !sure ? (speechSynthesis.speaking ? 'speaking' : 'success') : steps.size > 6 || Math.random() < 0.25 ? 'excited' : 'success', 3200); showStatus();
+    feel(e.status === 'failed' ? 'error' : e.status !== 'done' ? 'idle' : /\?\s*$/.test(e.summary ?? '') || e.proof?.outcome === 'unconfirmed' ? 'confused' : !sure ? (speechSynthesis.speaking ? 'speaking' : 'success') : steps.size > 6 || Math.random() < 0.25 ? 'excited' : 'success', 3200); showStatus();
     setTimeout(() => { result = ''; showStatus(); }, 6000);
     if (mic.on) hear();
     clearTimeout(events.tidy); events.tidy = setTimeout(() => { if (!near && status === 'idle' && !e.ideas?.length && e.status === 'done') caption(''); }, 14_000); ideas(e.ideas ?? []); $('undo').hidden = !e.undoable;
@@ -218,7 +232,7 @@ async function showHistory() {
     const d = document.createElement('details'), s = document.createElement('summary'), q = document.createElement('span'), w = document.createElement('span'), ul = document.createElement('ul');
     q.textContent = t.request; w.className = 'soft'; w.textContent = `${{ done: 'Done', failed: 'Failed', stopped: 'Stopped', interrupted: 'Cut off', working: 'Running' }[t.status]}, ${new Date(t.started).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}`;
     s.append(q, w); d.append(s, ul);
-    d.ontoggle = async () => { if (!d.open || ul.children.length) return; const list = await call('actions', t.id); const rows = list.map(a => [`${new Date(a.at).toLocaleTimeString()}  ${a.label}${a.app ? ` in ${a.app}` : ''}${a.note ? `. ${a.note}` : ''}`, a.ok]); if (t.summary) rows.push([t.summary, 1]); ul.append(...rows.map(([text, ok]) => Object.assign(document.createElement('li'), { textContent: text, className: ok ? '' : 'bad' }))); d.append(Object.assign(document.createElement('button'), { className: 'again', textContent: 'Run again', onclick: () => send(t.request) })); };
+    d.ontoggle = async () => { if (!d.open || ul.children.length) return; const list = await call('actions', t.id); const rows = list.map(a => [`${new Date(a.at).toLocaleTimeString()}  ${a.who === 'user' ? 'You: ' : ''}${a.label}${a.app ? ` in ${a.app}` : ''}${a.note ? `. ${a.note}` : ''}`, a.ok]); if (t.summary) rows.push([t.summary, 1]); if (t.evidence && t.evidence !== t.summary) rows.push([`Checked at the end: ${t.evidence}`, 1]); ul.append(...rows.map(([text, ok]) => Object.assign(document.createElement('li'), { textContent: text, className: ok ? '' : 'bad' }))); d.append(Object.assign(document.createElement('button'), { className: 'again', textContent: 'Run again', onclick: () => send(t.request) })); };
     return d;
   }));
 }
@@ -240,6 +254,6 @@ speechSynthesis.getVoices(); // loads the list for later
 open(state.settings.onboarded ? null : 'welcome');
 for (const id of ['bar', 'caption', 'approval', 'ideas']) new ResizeObserver(fit).observe($(id));
 document.fonts.ready.then(fit); awake(); if (state.settings.onboarded) later(6000);
-if (first.recovered) { caption('I was closed before finishing your last task.'); ideas([`Carry on with this: ${first.recovered}`]); }
+if (first.recovered) { caption('I was closed before finishing your last task. I can check what is done and carry on.'); ideas([`Carry on with this: ${first.recovered.request}`]); $('ideas').firstChild.onclick = () => { ideas([]); void call('carryOn').catch(e => showError(e.message)); }; }
 if (state.settings.wakeWord && state.settings.onboarded) void mic.start();
 window.robot = robot;

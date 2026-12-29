@@ -8,7 +8,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms)), exe = process.argv[2];
 let script = []; const seen = [], fresh = `Dive Test ${Date.now()}`;
 const server = createServer((req, res) => { let raw = ''; req.on('data', d => { raw += d; }).on('end', () => {
   if (req.method === 'GET') return res.end('{"data":[{"id":"m"}]}');
-  const body = JSON.parse(raw); seen.push(body); const next = script.shift() ?? [{ text: 'End.' }], blocks = typeof next === 'function' ? next(body) : next;
+  const body = JSON.parse(raw), check = /Before this counts as finished/.test(JSON.stringify(body.messages.at(-1))); if (!check) seen.push(body); const next = check ? [{ use: 'finish_task', input: { outcome: 'done', evidence: 'Seen on the screen.' } }] : script.shift() ?? [{ text: 'End.' }], blocks = typeof next === 'function' ? next(body) : next;
   res.writeHead(200, { 'content-type': 'text/event-stream' });
   res.end([...blocks.map((b, index) => ({ choices: [{ delta: b.text ? { content: b.text } : { tool_calls: [{ index, id: `c${Math.random()}`, function: { name: b.use, arguments: JSON.stringify(b.input ?? {}) } }] } }] })), { choices: [{ delta: {}, finish_reason: 'stop' }] }].map(e => `data: ${JSON.stringify(e)}\n\n`).join(''));
 }); }).listen(8123, '127.0.0.1');

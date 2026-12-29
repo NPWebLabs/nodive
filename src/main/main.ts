@@ -21,6 +21,8 @@ import { ApprovalManager } from '../services/safety/approval-manager.ts';
 import { Takeover } from '../services/safety/emergency-stop.ts';
 import { fitSize } from '../services/vision/coordinate-mapper.ts';
 import { stopOcr, warmOcr } from '../services/vision/ocr.ts';
+import { contains, difference } from '../services/vision/screen-analysis.ts';
+import { Handover } from '../services/orchestration/handover.ts';
 import { nativeBounds, ScreenCapture } from '../services/vision/screen-capture.ts';
 import { EventBus } from '../services/orchestration/event-bus.ts';
 import { HeadStart } from '../services/orchestration/head-start.ts';
@@ -65,12 +67,14 @@ void app.whenReady().then(() => {
     screen: capture, mouse, keyboard, windows, ax, approvals, takeover,
     host: { settings, overlay, passThrough: (p, fn) => ui.passThrough(p, fn), releaseFocus: () => ui.releaseFocus(), ownRect: () => ui.ownRect(), onApproval: on => agent.approvalWaiting(on) },
   });
+  const handover = new Handover({ grab: () => capture.grab(true), window: () => windows.active()?.title ?? '', allowed: t => !settings().blockedApps.toLowerCase().split(/[,\n]/).map(n => n.trim()).filter(Boolean).some(n => t.toLowerCase().includes(n)), busy: on => { emit('control', { busy: on }); overlay.control(on); } });
   const provider = () => createProvider(settings(), prefs.key(settings().provider));
   const agent: Agent = new Agent({
     bus, waitLocal: !app.isPackaged && process.env.NODIVE_TEST_WEB === '1',
-    settings, provider, history, lessons, thousand: usesThousandGrid,
+    settings, provider, history, lessons, handover, thousand: usesThousandGrid,
     shot: () => { const b = nativeBounds(capture.display); return fitSize(b.width, b.height); },
-    look: async (signal, quick) => { emit('seeing'); return capture.update(quick ? await capture.grab() : await capture.settled(signal)); },
+    look: async (signal, quick) => { emit('seeing'); const f = quick ? await capture.grab() : await capture.settled(signal); executor.looked(); return capture.update(f); },
+    proof: async () => { const f = await capture.grab(), changed = capture.judged ? difference(capture.judged, f.sig) : 0; if (changed > 0.08) executor.looked(); return { image: capture.update(f) ?? capture.image(f), changed }; },
     forgetScreen: () => capture.forget(), situation: () => executor.situation(ok => watcher.recent(ok)), readScreen: () => executor.readScreen(),
     run: (n, i, s, l) => executor.run(n, i, s, l),
     describe: (n, i) => describe(n, i, settings().saveTypedText),
@@ -80,6 +84,8 @@ void app.whenReady().then(() => {
   });
 
   takeover.on('takeover', by => { bus.emit('safety:user-took-over', {}); agent.pause(by === 'mouse' ? 'You moved the mouse' : 'You used the keyboard'); });
+  // While the user has control, only that something was clicked or pressed is noted. Clicks on NoDive itself do not count.
+  takeover.on('input', (kind: 'move' | 'click' | 'key' | 'wheel', p?: { x: number; y: number }) => { if (!handover.running) return; const own = kind === 'click' && p ? ui.ownRect() : null; if (!own || !contains(own, p!)) handover.input(kind); });
   takeover.on('stop', () => { agent.stop('You stopped it'); overlay.clear(); emit('silence'); });
   let hooked = true;
   try { takeover.start(uIOhook); } catch (e) { hooked = false; console.error('Input hook failed:', (e as Error).message); notice('NoDive cannot notice your mouse and keyboard on this system. Use the Stop button.'); }
@@ -91,19 +97,19 @@ void app.whenReady().then(() => {
   });
   // The watcher runs only while it works or while you are talking to it. At rest, and while waiting for the wake word, nothing looks at the screen.
   let listening = false;
-  const watch = () => { const on = agent.status === 'working' || (listening && !speech.dozing); if (on !== watcher.running) { watcher.set(on); emit('watching', { on }); } };
+  const watch = () => { const on = agent.status === 'working' || agent.status === 'analyzing' || (listening && !speech.dozing); if (on !== watcher.running) { watcher.set(on); emit('watching', { on }); } };
   setInterval(watch, 1500);
   agent.on('status', watch);
   agent.on('waiting', on => emit('waiting', { on }));
   agent.on('plan', steps => emit('plan', { steps }));
-  bus.on('ai:reasoning-started', () => overlay.mood('thinking', settings().mode));
+  bus.on('ai:reasoning-started', () => overlay.mood('thinking', settings().mode, agent.status === 'analyzing' ? 'Analyzing the screen' : ''));
   agent.on('step', step => { if (step.state === 'running') overlay.mood('working', settings().mode, step.label); });
   agent.on('step', step => emit('step', { step, app: windows.active()?.title ?? '' }));
   agent.on('text', delta => emit('text', { delta }));
   agent.on('reply', text => emit('reply', { text }));
   agent.on('user', text => { overlay.clear(); emit('user', { text }); });
   agent.on('usage', usage => emit('usage', { usage }));
-  agent.on('done', d => { overlay.finish(d.status, d.summary); if (!ui.win.isVisible() && d.status !== 'stopped' && Notification.isSupported()) { const n = new Notification({ title: d.status === 'done' ? 'NoDive finished' : 'NoDive could not finish', body: d.summary.slice(0, 200) }); n.on('click', () => ui.show()); n.show(); } if (settings().wakeWord) speech.stayAwake(); emit('done', { ...d, undoable: executor.undoable }); });
+  agent.on('done', d => { const waits = d.proof.outcome === 'waiting', sure = d.proof.outcome !== 'unconfirmed'; overlay.finish(sure ? d.status : 'stopped', d.summary); if (!ui.win.isVisible() && (d.status !== 'stopped' || waits) && Notification.isSupported()) { const n = new Notification({ title: waits ? 'NoDive needs you' : d.status === 'done' ? sure ? 'NoDive finished' : 'NoDive stopped working, result not confirmed' : 'NoDive could not finish', body: d.summary.slice(0, 200) }); n.on('click', () => ui.show()); n.show(); } if (settings().wakeWord) speech.stayAwake(); emit('done', { ...d, undoable: executor.undoable }); });
 
   const stopAll = (why = 'You stopped it') => { head.cancel(); agent.stop(why); overlay.clear(); emit('silence'); };
   let quiet: NodeJS.Timeout | undefined;
@@ -138,7 +144,7 @@ void app.whenReady().then(() => {
   const tap = () => { if (agent.status !== 'idle') return stopAll(); if (ui.win.isVisible() && ui.win.isFocused()) return ui.win.hide(); ui.takeFocus(); emit('focus-input'); };
   const shortcuts = new ShortcutManager(() => {
     if (holding || talking) return; // key repeat
-    if (agent.status === 'working' || agent.status === 'approval') return stopAll();
+    if (agent.status === 'working' || agent.status === 'analyzing' || agent.status === 'approval') return stopAll();
     if (!hooked) return tap();
     holding = setTimeout(() => { holding = undefined; talking = true; speech.held = true; ui.show(); emit('talk', { on: true }); }, 280);
   });
@@ -162,7 +168,10 @@ void app.whenReady().then(() => {
   /** Everything the interface may ask for. API keys go in and never come back out. */
   const api: Record<string, (...a: any[]) => unknown> = {
     state: publicState,
-    say: t => { recovered = ''; warmOcr(); agent.say(str(t)); },
+    /** What is known about the running or last task. */
+    task: () => agent.state.snapshot(),
+    carryOn: () => { const last = recovered; recovered = null; if (!last) return; warmOcr(); agent.carryOn(last.request, last.done); },
+    say: t => { recovered = null; warmOcr(); agent.say(str(t)); },
     stop: () => stopAll(), pause: () => agent.pause('You paused it'), resume: () => agent.resume(),
     undo: async () => { if (agent.status !== 'idle') throw new Error('Stop the task before you undo.'); const message = await executor.undo(); agent.regret(); return { message, left: executor.undoable }; },
     cancelStep: id => agent.cancelStep(str(id, 200)),
@@ -178,7 +187,7 @@ void app.whenReady().then(() => {
       if (patch.focusVoice === 'me' && !prefs.hasKeys().voiceprint) throw new Error('Press “Learn my voice” first.');
       prefs.set(patch);
       if ('startup' in patch) startWithSystem(settings().startup);
-      if (patch.mode && agent.status === 'working') { if (patch.mode === 'drive') takeover.arm(mouse.position()); else takeover.disarm(); }
+      if (patch.mode && (agent.status === 'working' || agent.status === 'analyzing')) { if (patch.mode === 'drive') takeover.arm(mouse.position()); else takeover.disarm(); }
       speech.configure(); capture.forget();
       return publicState();
     },

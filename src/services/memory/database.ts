@@ -11,12 +11,15 @@ export function openDatabase(file: string) {
     CREATE INDEX IF NOT EXISTS actions_task ON actions(task_id);`);
   const have = new Set(db.prepare('PRAGMA table_info(tasks)').all().map(c => c.name));
   for (const c of ['first_ms', 'look_ms', 'act_ms', 'action_count', 'total_ms', 'recovered']) if (!have.has(c)) db.exec(`ALTER TABLE tasks ADD COLUMN ${c} INTEGER NOT NULL DEFAULT 0`);
+  if (!db.prepare('PRAGMA table_info(actions)').all().some(c => c.name === 'who')) db.exec(`ALTER TABLE actions ADD COLUMN who TEXT NOT NULL DEFAULT 'nodive'`);
+  if (!have.has('evidence')) db.exec(`ALTER TABLE tasks ADD COLUMN evidence TEXT NOT NULL DEFAULT ''`);
   return db;
 }
-/** Mark tasks cut off by a crash or shutdown, and return the latest one from the past day so it can be offered again. */
-export function takeInterrupted(db: Db): string {
-  const row = db.prepare(`SELECT request FROM tasks WHERE status = 'working' AND started > ? ORDER BY id DESC LIMIT 1`).get(Date.now() - 86_400_000);
+export interface Unfinished { request: string; done: string[] }
+/** Mark tasks cut off by a crash or shutdown, and return the latest one from the past day, with the steps it had finished, so it can be offered again. */
+export function takeInterrupted(db: Db): Unfinished | null {
+  const row = db.prepare(`SELECT id, request FROM tasks WHERE status = 'working' AND started > ? ORDER BY id DESC LIMIT 1`).get(Date.now() - 86_400_000);
   db.exec(`UPDATE tasks SET status = 'interrupted', ended = started WHERE status = 'working'`);
-  return row ? String(row.request) : '';
+  return row ? { request: String(row.request), done: db.prepare('SELECT label FROM actions WHERE task_id = ? AND ok = 1 ORDER BY id').all(row.id).map(a => String(a.label)) } : null;
 }
 export type Db = ReturnType<typeof openDatabase>;

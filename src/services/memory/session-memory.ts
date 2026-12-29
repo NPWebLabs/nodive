@@ -18,10 +18,24 @@ export class SessionMemory {
   expire(now = Date.now()) { if (this.messages.length && now - this.touched > IDLE_MS) this.clear(); }
   clear() { this.messages = []; }
 
-  /** Drop old screenshots in batches, which keeps prompt caching effective. With `images` off (a text-only model), drop them all. Returns true if anything went. */
-  prune(images = true): boolean {
+  /**
+   * The user had control, so every picture so far is out of date. Only the last one stays, marked as such, so that the
+   * model can compare it with the new one.
+   */
+  retire() {
+    const slots = this.pictures(), last = slots.pop();
+    for (const s of slots) s.list[s.i] = { type: 'text', text: '[older screenshot removed]' };
+    if (last) last.list.splice(last.i + 1, 0, { type: 'text', text: '[The picture above is from BEFORE the user took over. It is out of date. Use it only to compare, never to choose where to click.]' });
+  }
+  private pictures() {
     const slots: { list: Block[]; i: number }[] = [];
     for (const m of this.messages) for (const list of [m.content, ...m.content.filter((b): b is ToolResult => b.type === 'tool_result').map(b => b.content)]) list.forEach((b, i) => { if (b.type === 'image') slots.push({ list, i }); });
+    return slots;
+  }
+
+  /** Drop old screenshots in batches, which keeps prompt caching effective. With `images` off (a text-only model), drop them all. Returns true if anything went. */
+  prune(images = true): boolean {
+    const slots = this.pictures();
     let cut = false;
     const extra = !images ? slots : slots.length > PRUNE_AT ? slots.slice(0, -KEEP_IMAGES) : [];
     if (extra.length) { cut = true; for (const s of extra) s.list[s.i] = { type: 'text', text: '[older screenshot removed]' }; }

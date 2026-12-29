@@ -31,8 +31,8 @@ const server = createServer((req, res) => {
     if (req.url === '/page') return res.writeHead(200, { 'content-type': 'text/html' }).end('<title>Agents compared</title><main id=m></main><a href="/more">More about agents</a><script>setTimeout(()=>{m.textContent="Drawn by a script. "+"Alpha agent costs 10 and Beta agent costs 20. ".repeat(6)},500)</script>');
     if (req.method === 'GET') return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ data: [{ id: 'scripted-1' }, { id: 'scripted-2' }] }));
     if (offline > 0) { offline--; return req.socket.destroy(); }
-    const body = JSON.parse(raw); seen.push({ body, at: Date.now(), url: req.url });
-    const next = script.shift(), blocks = typeof next === 'function' ? await next(body) : next ?? [{ text: 'Nothing scripted.' }];
+    const body = JSON.parse(raw), check = /Before this counts as finished/.test(JSON.stringify(body.messages.at(-1))); if (!check) seen.push({ body, at: Date.now(), url: req.url });
+    const next = check ? [{ use: 'finish_task', input: { outcome: 'done', evidence: 'Seen on the screen.' } }] : script.shift(), blocks = typeof next === 'function' ? await next(body) : next ?? [{ text: 'Nothing scripted.' }];
     res.writeHead(200, { 'content-type': 'text/event-stream' });
     for (const e of req.url.includes('chat') ? chat(blocks) : events(blocks)) res.write(`${e.type ? `event: ${e.type}\n` : ''}data: ${JSON.stringify(e)}\n\n`);
     res.end();
@@ -119,7 +119,7 @@ try {
     await until('sent', () => state().sent === 1); await idle();
   });
   await step('moving the mouse pauses at once, and Resume continues', async () => {
-    script = [[{ use: 'wait', input: { duration: 20 } }, { use: 'left_click', input: { coordinate: BOLD } }], [{ use: 'left_click', input: { coordinate: BOLD } }], [{ text: 'Bold is on.' }]]; seen.length = 0;
+    script = [[{ use: 'wait', input: { duration: 20 } }, { use: 'left_click', input: { coordinate: BOLD } }], [{ use: 'review_screen', input: { screen_now: 'The letter, bold is off', done_by_user: [], remaining: ['Turn on bold'] } }, { use: 'left_click', input: { coordinate: BOLD } }], [{ text: 'Bold is on.' }]]; seen.length = 0;
     await say('Turn on bold'); await until('working', async () => (await status()) === 'working' && seen.length); await sleep(1300);
     const t = Date.now(); user('move', 900, 700); await until('paused', async () => await status() === 'paused'); console.log(`     paused ${Date.now() - t} ms after the first movement`);
     shoot('4-paused'); await sleep(500); assert.equal(state().bold, 0); assert.equal(seen.length, 1, 'nothing is sent while paused');

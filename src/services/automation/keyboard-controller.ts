@@ -44,13 +44,13 @@ export class KeyboardController {
     if (saved) return this.paste(text, saved, signal);
     for (const chunk of text.replace(/\r\n?/g, '\n').match(new RegExp(`[^\\n\\t]{1,${CHUNK}}|\\n|\\t`, 'gu')) ?? []) {
       signal.throwIfAborted();
-      this.takeover.expectKeys(0);
+      if (win) this.takeover.expectText(chunk); else this.takeover.expectKeys(0); // elsewhere the number of key events is not known
       if (chunk === '\n') libnut.keyTap('enter', []);
       else if (chunk === '\t') libnut.keyTap('tab', []);
       else libnut.typeString(chunk);
       await sleep(PAUSE, signal);
     }
-    this.takeover.expectKeys(0);
+    if (!win) this.takeover.expectKeys(0);
   }
 
   /** Long text is pasted: faster, and line breaks cannot trigger "send". The user's clipboard is put back. */

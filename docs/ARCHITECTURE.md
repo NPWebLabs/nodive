@@ -35,11 +35,22 @@ The model itself is not trained. Only the notes it is given get better.
 ## Who has priority
 
 1. Escape twice, the Stop button, or "stop" from anyone.
-2. Your mouse and keyboard: the task pauses and does not resume by itself.
+2. Your mouse and keyboard: the task pauses, a held mouse button is released, and it does not resume by itself.
 3. Your voice: no new action starts while you talk, for at most six seconds.
 4. Approvals and blocked apps.
 5. The task.
 6. Watching the screen, then the robot's animation.
+
+## Takeover and resume
+
+1. `emergency-stop.ts` tells your input from NoDive's own. It knows where its pointer should be, also in the middle of a glide, and on Windows it counts the key presses it expects while typing.
+2. `Agent` cancels the running action and the ones behind it. `TaskState` (`services/agent/task-state.ts`) notes which finished, which was cut off and which never ran.
+3. `Handover` (`services/orchestration/handover.ts`) counts your clicks and keys and compares windows and screen. It keeps no typed text and leaves out blocked apps.
+4. On Resume the old pictures are retired and a new one is taken once the screen is still. The model gets it with the notes from steps 2 and 3.
+5. Until the model has called `review_screen`, every action is refused in code. The review sets the finished steps, who did them, and the new plan. An exact repeat of a finished typing, opening or file step is refused once.
+6. `finish_task` needs evidence. It is refused in the same turn as an action, and once if the screen has changed since the model last looked. A task that ends without it is asked to check once, then reported as unconfirmed.
+
+After a crash, `takeInterrupted` returns the request with its finished steps, and the same review applies.
 
 ## Clicks
 
@@ -56,4 +67,4 @@ The model itself is not trained. Only the notes it is given get better.
 
 ## Tests
 
-`npm test` runs the logic tests. `node src/tests/e2e/run.mjs` drives the real app on a virtual Linux display with scripted model replies; `E2E_WAV` and `E2E_TALK` add recorded speech. `src/tests/e2e/windows.mjs` checks the packaged Windows app.
+`npm test` runs the logic tests (`unit.test.ts`) and the takeover tests on a simulated desktop (`takeover.test.ts`). `node src/tests/e2e/run.mjs` drives the real app on a virtual Linux display with scripted model replies; `E2E_WAV` and `E2E_TALK` add recorded speech. `src/tests/e2e/windows.mjs` checks the packaged Windows app.

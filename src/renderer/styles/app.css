@@ -42,7 +42,7 @@ header { display: flex; align-items: center; gap: 2px; padding: 10px 10px 8px 18
 h1 { font-size: 15px; font-weight: 680; flex: 1; }
 #state { display: flex; align-items: center; gap: 7px; margin-right: 8px; color: var(--ink2); font-size: 13px; } #state b { font-weight: 550; }
 #state i, #say i { width: 8px; height: 8px; border-radius: 50%; background: var(--ink2); }
-#state[data-tone=busy] i { background: var(--glow); } #state[data-tone=good] i { background: var(--kelp); } #state[data-tone=bad] i { background: var(--flag); }
+#state[data-tone=busy] i { background: var(--glow); } #state[data-tone=good] i { background: var(--kelp); } #state[data-tone=bad] i { background: var(--flag); } #state[data-tone=you] i { background: var(--buoy); }
 .view { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 18px 16px; scrollbar-color: var(--line) transparent; scrollbar-width: thin; user-select: text; }
 #empty { height: 100%; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; padding-bottom: 4px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
@@ -56,7 +56,8 @@ h1 { font-size: 15px; font-weight: 680; flex: 1; }
 #steps .running i { border-color: var(--glow); } #steps .waiting i { border-color: var(--buoy); } #steps .running b, #steps .waiting b { font-weight: 660; }
 #steps .pending, #steps .cancelled { color: var(--ink2); } #steps .cancelled b { text-decoration: line-through; }
 #steps b { font-weight: 500; overflow-wrap: anywhere; } #steps small { display: block; color: var(--ink2); font-size: 13px; } #steps em { font-style: normal; font-size: 13px; color: var(--ink2); font-variant-numeric: tabular-nums; } #steps button { padding: 1px 9px; font-size: 13px; }
-#steps .waiting em { color: var(--buoy-ink); }
+#steps .waiting em, #steps .you em { color: var(--buoy-ink); }
+#proof { margin: 6px 0 10px; padding: 12px 13px; background: var(--well); border-radius: 12px; display: grid; gap: 5px; } #proof h2 { font-size: 14px; font-weight: 650; } #proof p { overflow-wrap: anywhere; } #proof p:empty { display: none; } #proof img { width: 100%; margin-top: 5px; border-radius: 8px; border: 1px solid var(--line); display: block; } #proof img[hidden], #proof[hidden] { display: none; }
 
 #modes { padding: 12px 16px 4px; border-top: 1px solid var(--line); display: grid; gap: 7px; }
 #modes > div { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--well); border-radius: 11px; padding: 3px; }

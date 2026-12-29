@@ -74,8 +74,10 @@ export class OverlayManager {
   state(status: AgentStatus, from: { x: number; y: number }, mode: Mode, theme: string) {
     if (status === 'idle') { if (!this.free && !this.hide) this.settle(400); return; }
     this.take();
-    this.send({ type: 'state', state: status === 'working' ? 'thinking' : status, mode, theme, from: this.local(from.x, from.y) });
+    this.send({ type: 'state', state: status === 'working' || status === 'analyzing' ? 'thinking' : status, mode, theme, from: this.local(from.x, from.y), ...(status === 'analyzing' && { label: 'Analyzing the screen' }) });
   }
+  /** The user has control: say so, and say when NoDive is ready to go on. */
+  control(busy: boolean) { if (!this.free && !this.hide) this.tell({ type: 'state', state: 'paused', label: busy ? 'You have control' : 'Ready to resume' }); }
   /** Planning the next step, or carrying one out. */
   mood(state: 'thinking' | 'working', mode: Mode, label = '') { if (!this.free && !this.hide) this.tell({ type: 'state', state, mode, label }); }
   /** Show that the user is being heard, next to their pointer, with the words so far. */

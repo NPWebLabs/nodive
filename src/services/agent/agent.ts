@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import type { AgentStatus, Block, PlanStep, Provider, Settings, ToolResult, ToolUse, Timing, Usage } from '../../shared/types/index.ts';
+import type { Activity, AgentStatus, Block, PlanStep, Proof, Provider, Settings, ToolResult, ToolUse, Timing, Usage } from '../../shared/types/index.ts';
 import type { Outcome } from '../automation/action-executor.ts';
 import { LOOKING } from '../../shared/constants/looking.ts';
 import { isPassing, sleep } from '../ai/streaming.ts';
@@ -9,10 +9,19 @@ import { InstantCommands, type InstantCall } from './instant.ts';
 import { notesFor } from './app-notes.ts';
 import { brief, reflect, worthReflecting, type Trace } from './reflection.ts';
 import type { Lesson, Lessons } from '../memory/lessons.ts';
-import { DESKTOP_TOOLS, PLAN_TOOL, SUGGEST_TOOL, systemPrompt } from './tools.ts';
+import { TaskState } from './task-state.ts';
+import { DESKTOP_TOOLS, FINISH_TOOL, PLAN_TOOL, REVIEW_TOOL, SUGGEST_TOOL, systemPrompt } from './tools.ts';
 
 export const HALTED = 'Not executed: an earlier computer action in this turn failed.';
+export const UNREVIEWED = 'Not executed: the user has just handed control back, and the screen may be different. Call review_screen first, judging only the newest screenshot.';
+const CHECK = '(Before this counts as finished, check it. What you see next was captured just now. If it proves the result, call finish_task with your final sentence. If something is missing, do it, or call finish_task with partly or failed.)';
+/** Tools that are only talk between the model and NoDive. */
+const INTERNAL = new Set([SUGGEST_TOOL.name, PLAN_TOOL.name, REVIEW_TOOL.name, FINISH_TOOL.name]);
 export interface AgentDeps {
+  /** Notes what happens while the user has control. */
+  handover?: { begin(): void; end(): Promise<Activity | undefined>; cancel(): void };
+  /** The screen as it is at the very end, and how much it differs from the last picture the model judged, 0 to 1. */
+  proof?(): Promise<{ image: Block; changed: number } | null>;
   /** What earlier tasks taught. */
   lessons?: Lessons;
   bus?: EventBus;
@@ -36,17 +45,23 @@ export interface AgentDeps {
   activeApp(): string;
   arm(on: boolean): void;
   cleanup(): void;
-  history: { start(request: string, model: string): number; extend(id: number, text: string): void; action(id: number, label: string, app: string, ok: boolean, note?: string): void; finish(id: number, status: string, summary: string, u: Usage, t: Timing): void };
+  history: { start(request: string, model: string): number; extend(id: number, text: string): void; action(id: number, label: string, app: string, ok: boolean, note?: string, who?: 'nodive' | 'user'): void; finish(id: number, status: string, summary: string, u: Usage, t: Timing, evidence?: string): void };
 }
 class Interrupt extends Error { constructor(readonly kind: 'stop' | 'pause' | 'steer') { super(kind); } }
-export interface Step { id: string; tool?: string; label: string; state: 'pending' | 'running' | 'ok' | 'failed' | 'cancelled'; note?: string }
+export interface Step { id: string; tool?: string; label: string; state: 'pending' | 'running' | 'ok' | 'failed' | 'cancelled'; note?: string; /** Done by the user during a takeover. */ by?: 'user' }
+
+/** The model ends with a question, so it is the user's turn and nothing is claimed. */
+const asks = (text: string) => /[?？؟]\s*$/.test(text);
+/** The window in front, out of the one-line summary of the screen. */
+const seen = (where: string) => where.match(/front window [^;.]*/)?.[0].replace('front window', 'the window in front was') ?? '';
 
 /**
  * Runs one task at a time.
- * Emits: status(AgentStatus, reason?), step(Step), text(delta), reply(text), done({status, summary, usage}), user(text).
+ * Emits: status(AgentStatus, reason?), step(Step), text(delta), reply(text), done({status, summary, usage, proof}), user(text).
  */
 export class Agent extends EventEmitter {
   readonly memory = new SessionMemory();
+  readonly state = new TaskState();
   status: AgentStatus = 'idle';
   private turn?: AbortController;
   private inbox: string[] = [];
@@ -64,6 +79,8 @@ export class Agent extends EventEmitter {
   private trace?: Trace;
   constructor(private d: AgentDeps) { super(); }
 
+  /** Pick up a task that NoDive was closed in the middle of. It starts by checking what is already done. */
+  carryOn(request: string, done: string[]) { if (this.status !== 'idle') return; this.emit('user', request); void this.loop(request, undefined, done); }
   /** Start a task, or change the one that is running. Either way it takes effect at once. */
   say(text: string, head?: Promise<string>) {
     text = text.trim();
@@ -75,7 +92,7 @@ export class Agent extends EventEmitter {
     this.inbox = [...this.inbox.slice(-9), text];
     this.d.bus?.emit('audio:interrupted', {});
     this.d.history.extend(this.task, text);
-    this.trace?.corrections.push(text);
+    this.trace?.corrections.push(text); this.state.changes.push(text);
     if (this.status === 'paused') this.resume(); else this.turn?.abort(new Interrupt('steer'));
   }
   stop(reason = 'Stopped') {
@@ -91,13 +108,15 @@ export class Agent extends EventEmitter {
     this.gate = { promise: new Promise<void>(r => { open = r; }), open: () => open() };
     this.d.arm(false);
     this.turn?.abort(new Interrupt('pause'));
+    this.d.cleanup(); // let go of a held mouse button at once
+    this.state.tookOver(); this.d.handover?.begin();
     this.set('paused', reason);
   }
   resume() { this.gate?.open(); }
   /** While the user is talking, no new action starts, because the words may change it. Looking and thinking go on. */
   userTalking(on: boolean) {
     if (!on) { this.hush?.end(); this.hush = undefined; return; }
-    if (this.hush || this.status !== 'working') return;
+    if (this.hush || !/^(working|analyzing)$/.test(this.status)) return;
     let end!: () => void; const until = new Promise<void>(r => { end = r; }), t = setTimeout(() => this.userTalking(false), 6000); // a television must not hold it up for ever
     this.hush = { until, end: () => { clearTimeout(t); end(); } };
   }
@@ -108,11 +127,14 @@ export class Agent extends EventEmitter {
 
   private set(s: AgentStatus, reason = '') { this.status = s; this.emit('status', s, reason); }
 
-  private async loop(first: string, head?: Promise<string>) {
+  private async loop(first: string, head?: Promise<string>, unfinished?: string[]) {
     const s = this.d.settings(), usage: Usage = { input: 0, output: 0, cached: 0 }, began = performance.now(), t: Timing = { first: 0, look: 0, act: 0, actions: 0, total: 0, recovered: 0 };
     let stumbled = false;
+    const { state } = this; state.begin(first);
+    let finish: { outcome: Exclude<Proof['outcome'], ''>; evidence: string } | undefined, picture: Block | undefined, fresh = false, nudged = -1, rechecked = false, talked = 0, said = '';
     this.stopped = ''; this.inbox = [first]; this.cancelled.clear(); this.noted.clear(); this.ideas = [];
-    this.set('working');
+    this.set(unfinished ? 'analyzing' : 'working');
+    if (unfinished) { this.inbox.unshift(state.recovered(unfinished)); fresh = true; }
     this.task = this.d.history.start(first, s.model);
     const { bus } = this.d; if (bus) bus.task = this.task || bus.task + 1;
     bus?.emit('task:started', {}); this.lostAt = 0;
@@ -121,10 +143,10 @@ export class Agent extends EventEmitter {
     let status = 'done', summary = '', known: Lesson[] = [], provider: Provider | undefined;
     const trace: Trace = this.trace = { request: first, status: '', summary: '', steps: [], corrections: [] };
     try {
-      const quick = s.mode === 'guide' ? null : this.instant.match(first, { platform: process.platform, app: this.d.activeApp() });
+      const quick = s.mode === 'guide' || unfinished ? null : this.instant.match(first, { platform: process.platform, app: this.d.activeApp() });
       let failure = '';
       const did = head && await head; // begun while the user was still speaking
-      if (did) { this.d.history.action(this.task, did, '', true, 'Started while you were speaking'); this.inbox.push(`(Already done while I was speaking: ${did}. Do not repeat it. Do the rest.)`); }
+      if (did) { state.steps.push({ label: did, app: '', by: 'nodive', at: Date.now(), ok: true }); state.acted = true; this.d.history.action(this.task, did, '', true, 'Started while you were speaking'); this.inbox.push(`(Already done while I was speaking: ${did}. Do not repeat it. Do the rest.)`); }
       if (quick) {
         this.inbox = [];
         this.d.arm(true);
@@ -132,7 +154,7 @@ export class Agent extends EventEmitter {
         const r = await this.runInstant(quick).finally(() => { this.quick = false; });
         if (this.stopped) { status = 'stopped'; summary = this.stopped; return; }
         if (this.inbox.length) this.inbox.unshift(first); // changed mid-way, so the model takes both messages
-        else if (r.interrupted) { status = 'stopped'; summary = 'Interrupted.'; return; }
+        else if (r.interrupted) { await this.gate?.promise; if (this.stopped) { status = 'stopped'; summary = this.stopped; return; } failure = 'You took over before this was finished.'; this.inbox = [first]; } // the user took over half-way: once control is back, the model looks at what is left
         else if (!r.note) { summary = s.mode === 'preview' ? 'Preview only. Nothing was changed.' : 'Done.'; return; }
         else if (quick.name !== 'open_app') { status = 'failed'; summary = r.note; return; }
         else { failure = r.note; this.inbox.push(`${first}\n(Opening it directly failed: ${failure})`); } // the model may know what was meant
@@ -141,17 +163,26 @@ export class Agent extends EventEmitter {
       catch (e) { throw new Error(failure || `${(e as Error).message} Until then, simple commands such as “open Notepad” or “scroll down” work without a model.`); }
       this.d.arm(true);
       let failures = 0, unchanged = 0;
+      const hands = s.mode === 'drive' || s.mode === 'background';
       for (let step = 0; ; step++) {
         if (step >= s.maxSteps) { status = 'stopped'; summary = `Stopped after ${s.maxSteps} steps. Say "continue" to keep going, or raise the limit in Settings.`; break; }
         if (this.gate) {
           await this.gate.promise;
           this.gate = undefined;
-          if (!this.stopped) { this.set('working'); this.d.arm(true); this.d.forgetScreen(); this.inbox.unshift('(I took over for a moment and have now handed control back. The screen may have changed. Look first: carry on only if the task still makes sense, and otherwise ask me.)'); }
+          if (!this.stopped) {
+            // Control is back. Nothing seen before counts any more, so the task goes on from a new picture.
+            this.set('analyzing'); this.d.arm(true); this.d.forgetScreen(); this.memory.retire();
+            const activity = await this.d.handover?.end().catch(() => undefined);
+            const note = state.handedBack(activity);
+            if (this.gate) { state.tookOver(); continue; } // taken over again meanwhile
+            this.inbox.unshift(note); fresh = true; nudged = -1; rechecked = false;
+          }
         }
         if (this.stopped) { status = 'stopped'; summary = this.stopped; break; }
         const turn = this.turn = new AbortController();
 
         if (this.inbox.length) {
+          finish = undefined;
           const notes = this.inbox.splice(0).map((text): Block => ({ type: 'text', text }));
           const app = this.d.activeApp();
           if (!step) try { known = this.d.lessons?.recall(first, app) ?? []; } catch (e) { console.error('Lessons could not be read:', (e as Error).message); }
@@ -162,7 +193,9 @@ export class Agent extends EventEmitter {
           if (where) notes.push({ type: 'text', text: where });
           if (read) notes.push({ type: 'text', text: `What read_screen shows now:\n${read}` });
           const lookFrom = performance.now();
-          const shot = s.vision ? await this.d.look(turn.signal, true).catch(e => { if (turn.signal.aborted) return null; throw e; }) : null;
+          const look = () => this.d.look(turn.signal, !fresh);
+          const shot = s.vision ? await look().catch(async e => { if (!turn.signal.aborted && fresh) { await sleep(400, turn.signal); this.d.forgetScreen(); return look(); } throw e; }).catch(e => { if (turn.signal.aborted) return null; throw e; }) : null;
+          if (!turn.signal.aborted) { fresh = false; state.saw(seen(where)); }
           t.look ||= performance.now() - lookFrom;
           this.memory.append('user', shot ? [...notes, shot] : notes);
         }
@@ -171,8 +204,9 @@ export class Agent extends EventEmitter {
         const blocks: Block[] = [], results: ToolResult[] = [];
         let text = '', broken = false, acted = false, looked = false, chain = Promise.resolve(), error: unknown, stop = '';
         const execute = async (u: ToolUse) => {
-          const fail = (t: string, state: Step['state']) => { this.emit('step', { id: u.id, label: this.d.describe(u.name, u.input), state }); results.push({ type: 'tool_result', id: u.id, name: u.name, isError: true, content: [{ type: 'text', text: t }] }); };
-          if (turn.signal.aborted) return fail('Not executed: the user interrupted.', 'cancelled');
+          const quiet = INTERNAL.has(u.name), answer = (t: string, isError?: boolean) => { results.push({ type: 'tool_result', id: u.id, name: u.name, content: [{ type: 'text', text: t }], ...(isError && { isError }) }); };
+          const fail = (t: string, how: Step['state']) => { if (!quiet) this.emit('step', { id: u.id, label: this.d.describe(u.name, u.input), state: how }); results.push({ type: 'tool_result', id: u.id, name: u.name, isError: true, content: [{ type: 'text', text: t }] }); };
+          if (turn.signal.aborted) { if (!quiet) state.skipped(this.d.describe(u.name, u.input)); return fail('Not executed: the user interrupted.', 'cancelled'); }
           if (u.name === SUGGEST_TOOL.name) {
             this.ideas = (Array.isArray(u.input.options) ? u.input.options : []).filter((o: unknown): o is string => typeof o === 'string' && !!o.trim()).slice(0, 3).map(o => o.replace(/\s+/g, ' ').trim().slice(0, 90));
             results.push({ type: 'tool_result', id: u.id, name: u.name, content: [{ type: 'text', text: 'Shown.' }] });
@@ -180,22 +214,51 @@ export class Agent extends EventEmitter {
           }
           if (u.name === PLAN_TOOL.name) {
             const steps: PlanStep[] = (Array.isArray(u.input.steps) ? u.input.steps : []).slice(0, 12).filter((p: any) => typeof p?.title === 'string').map((p: any) => ({ title: p.title.slice(0, 80), status: ['pending', 'active', 'done', 'failed'].includes(p.status) ? p.status : 'pending' }));
+            state.plan = steps;
             this.emit('plan', steps); bus?.emit('task:progress', { done: steps.filter(p => p.status === 'done').length, total: steps.length });
             results.push({ type: 'tool_result', id: u.id, name: u.name, content: [{ type: 'text', text: 'Shown.' }] });
             return;
           }
+          if (u.name === REVIEW_TOOL.name) {
+            try {
+              const r = state.review(u.input);
+              for (const [n, label] of r.done.entries()) { this.emit('step', { id: `${u.id}-${n}`, label, state: 'ok', by: 'user' }); this.d.history.action(this.task, label, '', true, 'Done by you', 'user'); }
+              if (state.plan.length) this.emit('plan', state.plan);
+              if (this.status === 'analyzing') this.set('working');
+              answer(r.left.length ? `Noted. Go on with: ${r.left[0]}` : 'Noted. Nothing is left, so check the result and call finish_task.');
+            } catch (e) { broken = true; answer((e as Error).message, true); }
+            return;
+          }
+          if (state.resume === 'review' && !LOOKING.test(u.name)) { broken = true; return fail(UNREVIEWED, 'cancelled'); }
           if (broken) return fail(HALTED, 'cancelled');
-          if (this.hush && !LOOKING.test(u.name)) { await Promise.race([this.hush.until, new Promise<void>(r => turn.signal.addEventListener('abort', () => r(), { once: true }))]); if (turn.signal.aborted) return fail('Not executed: the user interrupted.', 'cancelled'); }
+          if (u.name === FINISH_TOOL.name) {
+            const { outcome } = u.input, evidence = String(u.input.evidence ?? '').replace(/\s+/g, ' ').trim().slice(0, 500);
+            if (!['done', 'partly', 'failed', 'waiting'].includes(outcome) || !evidence) return answer('Give an outcome (done, partly, failed or waiting) and the evidence for it.', true);
+            if (acted && outcome === 'done') return answer('Not accepted yet: you acted in this same turn, so you have not seen the result. Look at the new screenshot first, then call finish_task.', true);
+            const last = state.acted ? await this.d.proof?.().catch(() => null) : null;
+            if (turn.signal.aborted) return answer('Not executed: the user interrupted.', true);
+            if (last && last.changed > 0.08 && outcome === 'done' && !rechecked) {
+              rechecked = true; answer('The screen has changed clearly since the picture you judged. Check this one, then call finish_task again.', true);
+              if (s.vision) { results.at(-1)!.content.push(last.image); looked = true; }
+              return;
+            }
+            finish = { outcome, evidence }; picture = last?.image; answer('Recorded.');
+            return;
+          }
+          if (state.repeats(u.name, u.input)) { broken = true; return fail('Not executed: you already did exactly this before the user took over. Check the newest screenshot. Only if the result is really missing, call it again.', 'cancelled'); }
+          if (this.hush && !LOOKING.test(u.name)) { await Promise.race([this.hush.until, new Promise<void>(r => turn.signal.addEventListener('abort', () => r(), { once: true }))]); if (turn.signal.aborted) { state.skipped(this.d.describe(u.name, u.input)); return fail('Not executed: the user interrupted.', 'cancelled'); } }
           if (this.cancelled.has(u.id)) { broken = true; return fail('The user cancelled this action. Do not repeat it.', 'cancelled'); }
+          if (!LOOKING.test(u.name)) finish = undefined; // more is being done, so an earlier verdict no longer stands
           let label = this.d.describe(u.name, u.input);
           const show = (state: Step['state'], note?: string) => this.emit('step', { id: u.id, tool: u.name, label, state, note });
-          show('running'); bus?.emit('computer:action-started', { id: u.id, tool: u.name });
+          show('running'); state.started(label); bus?.emit('computer:action-started', { id: u.id, tool: u.name });
           const app = this.d.activeApp(), from = performance.now();
           let out: Outcome;
           try { out = await this.d.run(u.name, u.input, turn.signal, l => { label = l; show('running'); }); }
           catch { out = { isError: true, acted: true, content: [{ type: 'text', text: 'Interrupted by the user part-way through.' }] }; }
           const note = out.isError ? (out.content[0] as any)?.text : undefined;
           show(turn.signal.aborted ? 'cancelled' : out.isError ? 'failed' : 'ok', note);
+          state.finished(u.name, u.input, label, app, !out.isError, turn.signal.aborted && !!out.isError);
           this.d.history.action(this.task, label, app, !out.isError, note);
           if (!turn.signal.aborted) trace.steps.push({ label, app, ok: !out.isError, note });
           bus?.emit('computer:action-completed', { id: u.id, tool: u.name, ok: !out.isError });
@@ -210,14 +273,14 @@ export class Agent extends EventEmitter {
           const sent = performance.now(), first = () => { t.first ||= performance.now() - sent; };
           const r = await provider.turn({
             system: systemPrompt({ platform: process.platform, vision: s.vision, thousand: this.d.thousand(s), shot: this.d.shot(), instructions: s.instructions, mode: this.d.settings().mode, suggest: s.suggest }),
-            messages: this.memory.messages, tools: [...DESKTOP_TOOLS, PLAN_TOOL, ...(s.suggest ? [SUGGEST_TOOL] : [])], screen: this.d.shot(), signal: turn.signal,
+            messages: this.memory.messages, tools: [...DESKTOP_TOOLS, PLAN_TOOL, REVIEW_TOOL, ...(hands ? [FINISH_TOOL] : []), ...(s.suggest ? [SUGGEST_TOOL] : [])], screen: this.d.shot(), signal: turn.signal,
             onText: d => { first(); text += d; this.emit('text', d); },
             onBlock: b => {
               first();
               blocks.push(b);
               if (b.type !== 'tool_use') return;
               bus?.emit('ai:action-planned', { tool: b.name });
-              if (b.name !== SUGGEST_TOOL.name && b.name !== PLAN_TOOL.name) this.emit('step', { id: b.id, tool: b.name, label: this.d.describe(b.name, b.input), state: 'pending' });
+              if (!INTERNAL.has(b.name)) this.emit('step', { id: b.id, tool: b.name, label: this.d.describe(b.name, b.input), state: 'pending' });
               chain = chain.then(() => execute(b));
             },
           });
@@ -235,11 +298,12 @@ export class Agent extends EventEmitter {
           if (acted && !turn.signal.aborted && s.vision && !looked) {
             const shot = await this.d.look(turn.signal, false).catch(() => null);
             unchanged = shot || turn.signal.aborted ? 0 : unchanged + 1;
+            if (shot) state.saw('');
             results.at(-1)!.content.push(shot ?? { type: 'text', text: unchanged > 2 ? 'The screen still has not changed. Stop repeating this; try something else or tell the user.' : 'The screen did not change.' });
           }
           this.memory.append('user', results);
         }
-        if (text.trim()) { this.emit('reply', text.trim()); bus?.emit('ai:response-generated', {}); }
+        if (text.trim()) { said = text.trim(); this.emit('reply', text.trim()); bus?.emit('ai:response-generated', {}); }
 
         if (turn.signal.aborted) continue;
         if (error) {
@@ -257,10 +321,19 @@ export class Agent extends EventEmitter {
         if (stop === 'refusal') { status = 'stopped'; summary = text.trim() || 'The model declined to continue with this.'; break; }
         if (stop === 'length' && ++failures < 3) { this.inbox.push('(Your reply was cut off. Continue, in smaller steps.)'); continue; }
         // Suggestions close the task, so they cost no extra round trip.
-        const closed = (b: Block) => b.type === 'tool_use' && (b.name === SUGGEST_TOOL.name || (b.name === PLAN_TOOL.name && !!text.trim() && Array.isArray(b.input.steps) && b.input.steps.every((p: any) => p?.status === 'done' || p?.status === 'failed')));
+        const closed = (b: Block) => b.type === 'tool_use' && (b.name === SUGGEST_TOOL.name || (b.name === FINISH_TOOL.name && !!finish) || (b.name === PLAN_TOOL.name && !!text.trim() && Array.isArray(b.input.steps) && b.input.steps.every((p: any) => p?.status === 'done' || p?.status === 'failed')));
         const working = blocks.some(b => b.type === 'tool_use' && !closed(b));
-        if (working || this.inbox.length || (called && !text.trim() && step === 0)) continue;
-        summary = text.trim(); break;
+        if (working || this.inbox.length || (called && !text.trim() && step === 0 && !finish)) continue;
+        if (state.resume === 'review' && !asks(text) && talked++ < 2) { this.inbox.push(`(${UNREVIEWED.replace('Not executed: the', 'The')})`); continue; }
+        // Something was done on the computer, so "done" needs a look at the result. Asked for once, if the model did not do it by itself.
+        if (hands && state.acted && !finish && !asks(text)) {
+          if (nudged !== state.steps.length) { nudged = state.steps.length; fresh = true; this.d.forgetScreen(); this.inbox.push(CHECK); continue; }
+          finish = { outcome: 'unconfirmed', evidence: '' };
+        }
+        summary = text.trim() || (finish?.outcome === 'unconfirmed' ? said : finish?.evidence) || '';
+        if (!finish && state.acted && asks(text)) finish = { outcome: 'waiting', evidence: '' };
+        if (finish) status = { done: 'done', unconfirmed: 'done', waiting: 'stopped', partly: 'failed', failed: 'failed' }[finish.outcome];
+        break;
       }
     } catch (e) {
       status = 'failed'; summary = e instanceof Error ? e.message : String(e);
@@ -268,13 +341,15 @@ export class Agent extends EventEmitter {
     }
     finally {
       this.turn = undefined; this.gate = undefined;
-      this.d.arm(false); this.d.cleanup();
+      this.d.arm(false); this.d.cleanup(); this.d.handover?.cancel();
+      state.control = 'nodive'; state.current = '';
       t.total = performance.now() - began;
-      this.d.history.finish(this.task, status, summary, usage, t);
+      const proof: Proof = { outcome: finish?.outcome ?? (status === 'failed' ? 'failed' : ''), evidence: finish?.evidence ?? '', byUser: state.steps.filter(x => x.by === 'user').map(x => x.label), byNodive: state.steps.filter(x => x.by === 'nodive' && x.ok).length, ...(picture?.type === 'image' && { image: `data:${picture.mime};base64,${picture.data}` }) };
+      this.d.history.finish(this.task, status, summary, usage, t, proof.evidence);
       this.userTalking(false); this.lostAt = 0; this.trace = undefined;
-      if (provider) void this.learn(provider, { ...trace, status, summary }, known);
+      if (provider) void this.learn(provider, { ...trace, status: finish?.outcome === 'unconfirmed' ? 'unconfirmed' : status, summary }, known);
       bus?.emit(status === 'done' ? 'task:completed' : status === 'failed' ? 'task:failed' : 'task:cancelled', {});
-      this.emit('done', { status, summary, usage, ideas: status === 'done' ? this.ideas : [] });
+      this.emit('done', { status, summary, usage, ideas: status === 'done' ? this.ideas : [], proof });
       this.set('idle');
       const late = this.inbox.splice(0).join('\n'), quickNext = this.next.shift();
       if (this.stopped) { this.next = []; return; }
@@ -309,9 +384,9 @@ export class Agent extends EventEmitter {
       const out = await this.d.run(c.name, c.input, turn.signal, l => { label = l; show('running'); });
       if (out.isError) note = (out.content[0] as any)?.text || 'It did not work.';
     } catch { interrupted = true; }
+    this.state.finished(c.name, c.input, label, app, !note && !interrupted, interrupted);
     show(interrupted ? 'cancelled' : note ? 'failed' : 'ok'); this.d.bus?.emit('computer:action-completed', { id, tool: c.name, ok: !note && !interrupted });
     this.d.history.action(this.task, label, app, !note && !interrupted, note);
-    if (interrupted && this.gate) { await this.gate.promise; this.gate = undefined; if (!this.stopped) this.set('working'); }
     return { note, interrupted };
   }
 }

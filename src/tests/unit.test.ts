@@ -203,7 +203,7 @@ function agentWith(turns: Turn[], run: AgentDeps['run'] = async () => ({ content
   const reqs: any[] = [], log: string[] = [];
   const a = new Agent({
     settings: () => ({ mode: 'drive', model: 'm', maxSteps: 20, vision: true, instructions: '', appNotes: '', suggest: true }) as Settings, thousand: () => false, shot: () => ({ width: 100, height: 100 }),
-    provider: () => ({ listModels: async () => [], turn: async r => { reqs.push(structuredClone(r.messages)); return { stop: await turns.shift()!(r), usage: { input: 1, output: 1, cached: 0 } }; } }),
+    provider: () => ({ listModels: async () => [], turn: async r => { reqs.push(structuredClone(r.messages)); return { stop: await (turns.shift() ?? (async () => 'end' as const))(r), usage: { input: 1, output: 1, cached: 0 } }; } }),
     look: async () => ({ type: 'image', mime: 'image/jpeg', data: 'A' }), forgetScreen() {}, situation: async () => 'Screen: front window "App".', readScreen: async () => '1 button "Go"', run, describe: n => n, activeApp: () => 'App', arm() {}, cleanup() { log.push('cleanup'); },
     history: { start: () => 1, extend() {}, action: (_i, l, _a, ok) => { log.push(`${l}:${ok}`); }, finish: (_i, s) => { log.push(s); } },
   });
@@ -413,7 +413,7 @@ test('agent: only lessons that mattered are counted, and an undo counts against 
   const lessons = memoryOf(), base = { kind: 'skill' as const, app: '', topic: 'export report' };
   lessons.learn([{ ...base, text: 'Alpha route through the File menu.' }, { ...base, text: 'Totally different beta advice, keyboard first.' }]);
   const id = (r: RegExp) => lessons.list().find(l => r.test(l.text))!.id, a1 = id(/Alpha/), b1 = id(/beta/);
-  const turns: Turn[] = [async r => { ['1', '2', '3', '4'].forEach(i => r.onBlock(use(i))); return 'tools'; }, async r => { r.onBlock({ type: 'text', text: 'Done.' }); return 'end'; }, async r => { r.onBlock({ type: 'tool_use', id: 'l', name: 'save_lessons', input: { lessons: [], helped: [a1, 999], hurt: [] } }); return 'tools'; }];
+  const turns: Turn[] = [async r => { ['1', '2', '3', '4'].forEach(i => r.onBlock(use(i))); return 'tools'; }, async r => { r.onText('Done.'); r.onBlock({ type: 'text', text: 'Done.' }); r.onBlock({ type: 'tool_use', id: 'f', name: 'finish_task', input: { outcome: 'done', evidence: 'The file is there' } }); return 'tools'; }, async r => { r.onBlock({ type: 'tool_use', id: 'l', name: 'save_lessons', input: { lessons: [], helped: [a1, 999], hurt: [] } }); return 'tools'; }];
   const { a, done } = agentWith(turns); (a as any).d.lessons = lessons; const d = done(); a.say('Export the report'); await d; await new Promise(r => setTimeout(r, 30));
   const count = (i: number) => { const l = lessons.list().find(x => x.id === i)!; return [l.used, l.wins, l.losses]; };
   assert.deepEqual([count(a1), count(b1)], [[1, 1, 0], [1, 0, 0]]); a.regret(); a.regret(); assert.deepEqual(count(a1), [2, 1, 1], 'once only');

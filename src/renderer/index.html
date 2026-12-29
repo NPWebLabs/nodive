@@ -16,7 +16,7 @@
     <button id="chip" title="Change the mode" hidden></button>
     <button id="mic" class="round" aria-pressed="false" aria-label="Turn the microphone on" title="Talk"><svg class="talk" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/></svg><svg class="end" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2.500"/></svg></button>
     <button id="pause" class="icon" aria-label="Pause" title="Pause" hidden><svg viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></svg></button>
-    <button id="resume" class="go" title="Let NoDive carry on" hidden>Resume</button>
+    <button id="resume" class="go" title="Give control back. NoDive looks at the screen first, then carries on with what is left." hidden>Resume</button>
     <button id="stop" class="round dark" aria-label="Stop" title="Stop (Escape twice)" hidden><svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2.500"/></svg></button>
     <button id="expand" class="icon" aria-expanded="false" aria-label="Show more" title="Show more"><svg viewBox="0 0 24 24"><path d="M6 10l6 6 6-6"/></svg></button>
     <button id="hide" class="icon" aria-label="Hide NoDive" title="Hide. Use the shortcut to bring it back."><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
@@ -24,7 +24,7 @@
   </section>
 
   <section id="approval" role="alertdialog" aria-labelledby="approval-title" hidden>
-    <h2 id="approval-title">Waiting for you</h2>
+    <h2 id="approval-title">Waiting for approval</h2>
     <p id="approval-reason"></p><p id="approval-app" class="soft"></p>
     <div class="row"><button id="approve" class="go">Approve</button><button id="decline">Decline</button></div>
   </section>
@@ -53,6 +53,7 @@
           <p id="facts" class="soft"></p>
           <ol id="plan" aria-label="Plan" hidden></ol>
           <ol id="steps"></ol>
+          <section id="proof" aria-label="Result" hidden><h2></h2><p></p><p class="soft"></p><img alt="The screen when the task ended" hidden></section>
           <div class="row"><button id="undo" hidden>Undo the last edit</button></div>
         </div>
       </div>

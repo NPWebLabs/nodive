@@ -13,6 +13,7 @@ export class MouseController {
     const from = this.position(), dist = Math.hypot(to.x - from.x, to.y - from.y), speed = this.speed();
     const steps = speed >= 10 ? 1 : Math.max(1, Math.round(Math.min(900, 120 + dist * 0.5) / speed / 1.2 / 8));
     for (let i = 1; i <= steps; i++) {
+      if (i > 1) this.takeover.glide(this.position());
       signal.throwIfAborted();
       const t = i / steps, e = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
       const p = { x: Math.round(from.x + (to.x - from.x) * e), y: Math.round(from.y + (to.y - from.y) * e) };

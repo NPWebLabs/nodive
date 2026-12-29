@@ -55,7 +55,7 @@ There is no ready-made installer to download yet, so run it from the source. You
 | Tap Ctrl+Shift+Space | Open NoDive, or stop it while it is working |
 | Hold Ctrl+Shift+Space | Talk, and let go when you are done |
 | Escape twice | Stop |
-| Move the mouse, click or type | Take over. Press **Resume** to hand back |
+| Move the mouse, click or type | Take over at once. Press **Resume** to hand back |
 | Say "stop", "pause", "resume" or "mute" | The same, by voice |
 | Type or speak while it works | Change the task |
 
@@ -75,11 +75,34 @@ An eye appears in the pill whenever it looks at your screen.
 | Rings on both sides that grow with your voice | Listening |
 | Sparkles around it | Planning the next step |
 | Flying nose first to a spot | Working there |
-| Amber, with a pause sign | Paused, or waiting for you |
+| Amber, with a pause sign | You have control, or it is waiting for you |
 | Red, with one shake and a message | Something went wrong |
 | Green ticks | Done |
 
 To see it only while NoDive listens or works, turn off **Keep the arrow beside my pointer** under Settings, Control.
+
+## Taking over and handing back
+
+Move the mouse, click or press a key while NoDive works, and it stops at once and leaves the mouse and keyboard to you. Do as much as you like: one step, several, or something else. It never carries on by itself.
+
+When you press **Resume**, it:
+
+1. drops its old screenshots and takes a new one,
+2. says what is on the screen, which steps you did and what is left, before it may do anything else,
+3. makes a new plan and carries on from the first step that is left.
+
+Approvals you gave before do not count after a takeover. In Background mode, moving the mouse does not pause it, because it does not use your pointer.
+
+| Status | It means |
+|---|---|
+| AI working | NoDive is acting |
+| Human control | You have the mouse and keyboard |
+| Ready to resume | You have been still for a moment. Press **Resume** when you want |
+| Analyzing screen | It is looking at what changed |
+| Waiting for approval | A step needs your click |
+| Task completed, Task failed | The end, with the reason |
+
+At the end the panel shows what it checked, how many steps it did and how many you did, and a picture of the final screen. If it could not confirm the result, it says so instead of "completed". Which steps were yours is the model's judgement from the screen. The picture is not saved.
 
 ## Diagrams
 
@@ -99,7 +122,7 @@ Ask "show me a diagram of how this works" and it draws one by hand on a sheet of
 - It works on files directly: find, read, create, edit, move and delete. It reads PDF, Word, Excel and text, and creates Word, Excel, CSV, Markdown and text. Scanned PDFs without text are not read.
 - Desktop, Documents and Downloads are allowed. Anything else asks first, and so does replacing or deleting. Deleted items go to the Recycle Bin. Keys, passwords and app data folders are never opened.
 - For research it reads public web pages in a separate, hidden browser that is not signed in to anything.
-- Longer tasks show a plan with stages. If NoDive is closed in the middle, it offers to carry on next time.
+- Longer tasks show a plan with stages. If NoDive is closed in the middle, it offers to carry on next time, and looks at the screen first. This needs history to be on.
 
 ## Always ready (off until you turn it on)
 
@@ -152,7 +175,8 @@ Speech recognition on this computer is English only. For Hindi, Marathi and othe
 
 ## Safety
 
-- Sending, posting, buying, deleting, sharing, installing and similar steps wait for you to click **Approve**. NoDive cannot click its own buttons.
+- Sending, posting, buying, deleting, sharing, installing and similar steps wait for you to click **Approve**. NoDive cannot click its own buttons. A step being in the plan does not approve it.
+- Running a command in a terminal, an editor's terminal or the Run dialog waits for approval too.
 - Password fields are blocked (Windows and macOS). Apps on your blocked list are blacked out of screenshots and cannot be clicked.
 - API keys are encrypted by the operating system and never reach the interface or the logs.
 - Each request also carries the titles of open windows, except blocked apps. Turn this off under Safety.
@@ -167,7 +191,7 @@ Needs Node 22.18 or newer.
 ```
 npm install          # also downloads the speech model (55 MB)
 npm start
-npm test             # logic, model protocols, agent loop
+npm test             # logic, model protocols, agent loop, takeover and resume
 npm run test:e2e     # Linux with Xvfb and python-xlib: real screen, mouse, keyboard and microphone
 npm run dist:win     # installer and portable .exe, in release/
 npm run dist:mac     # on a Mac

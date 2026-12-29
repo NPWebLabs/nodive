@@ -29,7 +29,7 @@ function label(g, text, x, y) {
 }
 
 // ---- The companion: an arrow that follows your pointer at rest, and flies to the spot NoDive is about to use ----
-const WORDS = { listening: 'Listening', thinking: 'Thinking', working: 'Working', paused: 'Paused', approval: 'Waiting for you', done: 'Done' };
+const WORDS = { listening: 'Listening', thinking: 'Thinking', working: 'Working', paused: 'You have control', approval: 'Waiting for approval', done: 'Done' };
 const BESIDE = { x: 18, y: 14 }, NOSE = 113.3; // the drawn arrow points up and to the left; this turns its nose to 0 degrees
 const at = { x: innerWidth / 2, y: innerHeight / 2 };
 let shown = false, flight, bob;
