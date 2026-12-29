@@ -49,7 +49,7 @@ export class ChatClient implements Provider {
         const bad = !emitted && e instanceof ApiError && (e.status === 400 || e.status === 422)
           && Object.keys(optional).find(k => e.message.includes(k) || (k === 'reasoning_effort' && /reasoning|effort|thinking/i.test(e.message)));
         if (!bad) throw e;
-        delete optional[bad];
+        if (bad === 'reasoning_effort' && optional[bad] === 'minimal') optional[bad] = 'low'; else delete optional[bad]; // not every model goes that low
       }
     }
   }

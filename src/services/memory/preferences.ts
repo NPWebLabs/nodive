@@ -6,13 +6,14 @@ import type { Db } from './database.ts';
 export const DEFAULTS: Settings = {
   mode: 'drive', theme: 'auto',
   provider: 'claude', baseUrl: '', model: PROVIDERS[0].model, effort: 'low', vision: true, coordinates: 'auto', maxSteps: 60,
-  instructions: '', appNotes: '', suggest: true, speed: 'normal', folders: 'Desktop, Documents, Downloads', startup: false, wakeWord: false, cancelShortcut: 'CommandOrControl+Shift+X', openShortcut: '', place: '', micId: '', focusVoice: 'near', removeNoise: true, micSensitivity: 'normal', view: 'screen', shareWindows: true, clickPause: 200, approval: 'sensitive', blockedApps: '1Password, Bitwarden, KeePass, LastPass, Dashlane, Credential Manager, Keychain Access, Passwords',
-  mouseSpeed: 5, monitor: '', shortcut: 'CommandOrControl+Shift+Space', overlay: true, follow: true, captionText: '', captionBg: '',
+  instructions: '', appNotes: '', suggest: true, speed: 'normal', folders: 'Desktop, Documents, Downloads', startup: false, wakeWord: false, cancelShortcut: 'CommandOrControl+Shift+X', openShortcut: '', place: '', micId: '', focusVoice: 'near', removeNoise: true, micSensitivity: 'normal', view: 'screen', shareWindows: true, clickPause: 200, approval: 'sensitive', askStart: false, voiceStart: true, mayPointer: 'allow', mayApps: 'allow', mayWeb: 'allow', mayRead: 'allow', mayFiles: 'allow', blockedApps: '1Password, Bitwarden, KeePass, LastPass, Dashlane, Credential Manager, Keychain Access, Passwords',
+  mouseSpeed: 5, monitor: '', shortcut: 'CommandOrControl+Shift+Space', overlay: true, follow: false, captionText: '', captionBg: '',
   speakReplies: true, voice: '', voiceRate: 1.1, earlyStart: true, stt: 'offline', sttUrl: 'https://api.openai.com/v1', sttModel: 'gpt-4o-mini-transcribe', sttLanguage: '',
   saveHistory: true, learn: true, saveTypedText: false, onboarded: false,
 };
 
-const CHOICES: Record<string, string[]> = { focusVoice: ['off', 'near', 'me'], micSensitivity: ['low', 'normal', 'high'], view: ['screen', 'window'], mode: ['preview', 'guide', 'background', 'drive'], theme: ['auto', 'light', 'dark'], speed: ['safe', 'normal', 'fast', 'custom'], approval: ['sensitive', 'every'], stt: ['offline', 'cloud'] };
+const PERMIT = ['allow', 'ask', 'off'];
+const CHOICES: Record<string, string[]> = { mayPointer: PERMIT, mayApps: PERMIT, mayWeb: PERMIT, mayRead: PERMIT, mayFiles: PERMIT, focusVoice: ['off', 'near', 'me'], micSensitivity: ['low', 'normal', 'high'], view: ['screen', 'window'], mode: ['preview', 'guide', 'background', 'drive'], theme: ['auto', 'light', 'dark'], speed: ['safe', 'normal', 'fast', 'custom'], approval: ['sensitive', 'every'], stt: ['offline', 'cloud'] };
 
 /** Speed presets. None of them turns an approval off. */
 export const SPEEDS: Record<string, Partial<Settings>> = {

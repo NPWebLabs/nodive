@@ -34,7 +34,7 @@ const title = t => h('h2', { textContent: t });
 
 const GROUPS = {
   model: ['Model', c => [...c.model,
-    c.pick('effort', 'Thinking', [['', 'Model default'], ['low', 'Low (fastest)'], ['medium', 'Medium'], ['high', 'High (slowest)']]),
+    c.pick('effort', 'Thinking', [['', 'Model default'], ['minimal', 'Minimal (not always faster)'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High (slowest)']]),
     c.check('vision', 'This model can see images', 'Turn off for text-only models. NoDive then reads the screen as text.'),
     c.pick('coordinates', 'How this model points', [['auto', 'Detect from the model name'], ['pixels', 'Pixels'], ['thousand', 'A 0 to 1000 grid']]),
     c.area('instructions', 'Your instructions, followed in every task', { placeholder: 'For example: use Chrome, and reply in Hindi.' }),
@@ -43,7 +43,7 @@ const GROUPS = {
   voice: ['Voice', (c, x) => [
     c.pick('micId', 'Microphone', [['', 'System default'], ...x.mics.map(m => [m.deviceId, m.label || 'Microphone'])]),
     c.pick('focusVoice', 'Whose voice it follows', [['near', 'The nearest person'], ...(x.voice ? [['me', 'Only me (learned voice)']] : []), ['off', 'Everyone']]),
-    h('div', { className: 'row' }, h('button', { textContent: x.voice ? 'Learn my voice again' : 'Learn my voice', onclick: () => dispatchEvent(new Event('learn-voice')) }), x.voice ? h('button', { className: 'danger', textContent: 'Delete my voice', onclick: async () => x.again(await call('forgetVoice')) }) : null),
+    h('div', { className: 'row' }, h('button', { textContent: x.voice ? 'Learn my voice again' : 'Learn my voice', onclick: () => call('startLearning') }), x.voice ? h('button', { className: 'danger', textContent: 'Delete my voice', onclick: async () => x.again(await call('forgetVoice')) }) : null),
     h('p', { className: 'soft', textContent: 'Other people, television and music are ignored. Your voice sample is kept encrypted on this computer and never sent. While a task runs, “stop” works from anyone.' }),
     c.check('removeNoise', 'Remove background noise', 'Switches on by itself in loud rooms.'),
     c.pick('micSensitivity', 'How easily it hears you', [['high', 'High: quiet voices'], ['normal', 'Normal'], ['low', 'Low: noisy rooms']]),
@@ -62,13 +62,12 @@ const GROUPS = {
     c.range('clickPause', 'Pause before each click (left is none)', 0, 1500, 50),
     c.pick('monitor', 'Screen to use', [['', 'Main display'], ...x.displays.map(d => [d.id, d.label])]),
     c.pick('view', 'What the model sees', [['screen', 'The whole screen'], ['window', 'Only the window in front (some menus are hidden)']]),
-    c.text('shortcut', 'Shortcut: tap to open or stop, hold to talk', { spellcheck: false }),
-    c.text('openShortcut', 'Second shortcut to open, such as Control+Space (empty for none)', { spellcheck: false }),
+    c.text('shortcut', 'Shortcut: tap to open this window or stop, hold to talk', { spellcheck: false }),
+    c.text('openShortcut', 'Second shortcut to open this window, such as Control+Space (empty for none)', { spellcheck: false }),
     c.text('cancelShortcut', 'Shortcut to cancel a task (only while one runs)', { spellcheck: false }), c.result,
     c.check('overlay', 'Show the arrow and drawings', 'The arrow that flies to each spot, plus circles, arrows and diagrams.'),
-    c.check('follow', 'Keep the arrow beside my pointer', 'When off, the arrow appears only while it listens or works.'),
-    title('Caption colours'),
-    h('div', { className: 'row' }, ...[['captionText', 'Text', '#24234a'], ['captionBg', 'Background', '#ffffff']].map(([k, l, d]) => c.field(l, h('input', { type: 'color', value: c.s[k] || d, onchange: e => c.save({ [k]: e.target.value }) }))), h('button', { textContent: 'Use the theme', onclick: async () => { const st = await c.save({ captionText: '', captionBg: '' }); if (st) await x.again(st); } }))]],
+    c.check('follow', 'Keep the arrow beside my pointer', 'When off, NoDive has its own arrow. It appears only while it listens or works, and never follows you.'),
+  ]],
   learning: ['Learning', (c, x) => {
     const list = h('div', { className: 'lessons' }), show = all => list.replaceChildren(...(all.length ? all.map(l => h('div', { className: 'perm' }, h('span', { textContent: `${l.kind === 'avoid' ? 'Avoid' : 'Skill'}${l.app ? `, ${l.app}` : ''}` }), h('button', { textContent: 'Forget', onclick: async () => show(await call('forgetLesson', l.id)) }), h('small', { textContent: `${l.text}${l.used ? ` Used ${l.used}×, helped ${l.wins}×.` : ''}` }), l.steps.length ? h('ol', {}, ...l.steps.map(s => h('li', { textContent: s }))) : null)) : [h('p', { className: 'soft', textContent: 'Nothing yet. Lessons appear here after tasks that took several steps or went wrong.' })]));
     show(x.lessons); const g = x.progress;
@@ -114,7 +113,7 @@ export async function renderWelcome(root, state, step, { onChange, go, finish })
       h('div', { className: 'row' }, h('button', { textContent: 'See a preview', onclick: async () => { await c.save({ mode: 'preview' }); await call('say', 'scroll down'); } }), h('span', { className: 'soft', textContent: 'Shows where it would act. Nothing is clicked or sent.' })),
       nav('I understand', async () => { await c.save({ mode: 'drive' }); go(1); })],
     () => [title('Choose a model'), ...c.model, h('p', { className: 'soft', textContent: 'You can do this later. Simple commands such as “open Notepad” work without a model.' }), nav('Continue', () => go(2))],
-    () => { const keys = h('dl'); for (const [k, v] of [[state.settings.shortcut.replace('CommandOrControl', state.platform === 'darwin' ? 'Cmd' : 'Ctrl'), 'Tap to open or stop. Hold to talk.'], ['Move the mouse', 'Pauses it and gives you control'], ['Escape twice', 'Stops everything'], ['Approve', 'It waits for your click before it sends, buys or deletes']]) keys.append(h('dt', { textContent: k }), h('dd', { textContent: v })); return [title('You are always in control'), keys, c.check('startup', 'Start NoDive with the computer', ''), nav('Start using NoDive', async () => { await c.save({ onboarded: true }); finish(); })]; },
+    () => { const keys = h('dl'); for (const [k, v] of [[state.settings.shortcut.replace('CommandOrControl', state.platform === 'darwin' ? 'Cmd' : 'Ctrl'), 'Tap to open this window or stop. Hold to talk.'], ['Click the robot', 'It listens and starts working on what you say'], ['Move the mouse', 'Pauses it and gives you control'], ['Escape twice', 'Stops everything'], ['Approve', 'It waits for your click before it sends, buys or deletes']]) keys.append(h('dt', { textContent: k }), h('dd', { textContent: v })); return [title('You are always in control'), keys, c.check('startup', 'Start NoDive with the computer', ''), nav('Start using NoDive', async () => { await c.save({ onboarded: true }); finish(); })]; },
   ];
   root.replaceChildren(...pages[step]().filter(Boolean));
 }

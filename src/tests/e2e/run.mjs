@@ -73,7 +73,7 @@ try {
     assert.match(await page.textContent('#welcome'), /moves your mouse/); await sleep(300); shoot('1-welcome');
     await page.click('text=I understand'); await page.waitForSelector('text=Choose a model'); shoot('1b-model'); await page.click('text=Continue'); await sleep(200); shoot('1c-control'); await page.click('text=Start using NoDive');
     await page.waitForSelector('#modes'); await sleep(300); shoot('1d-home');
-    await call('setKey', 'claude', 'sk-test-secret'); await call('set', { baseUrl: url, model: 'claude-scripted', mouseSpeed: 8, overlay: false }); // this display has no compositor, so a transparent overlay would be opaque
+    await call('setKey', 'claude', 'sk-test-secret'); await call('set', { baseUrl: url, model: 'claude-scripted', mouseSpeed: 8, askStart: false, overlay: false }); // this display has no compositor, so a transparent overlay would be opaque
     assert.deepEqual(await call('models'), ['scripted-1', 'scripted-2']);
     assert.ok(!JSON.stringify(await call('state')).includes('sk-test-secret'), 'key never reaches the interface');
     assert.ok(!readFileSync(path.join(tmp, 'data/nodive.db')).includes('sk-test-secret'), 'key is encrypted on disk');

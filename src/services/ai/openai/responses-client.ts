@@ -29,7 +29,7 @@ export class ResponsesClient implements Provider {
     const make = (reasoning: boolean) => ({
       model: this.cfg.model, instructions: req.system, input: toResponsesInput(req.messages, owner), stream: true, store: false,
       tools: [...COMPUTER_FUNCTIONS, ...req.tools].map(t => ({ type: 'function', name: t.name, description: t.description, parameters: t.schema, strict: false })),
-      ...(reasoning && { include: ['reasoning.encrypted_content'], ...(this.cfg.effort && { reasoning: { effort: this.cfg.effort } }) }),
+      ...(reasoning && { include: ['reasoning.encrypted_content'], ...(this.cfg.effort && { reasoning: { effort: this.cfg.effort === 'minimal' ? 'low' : this.cfg.effort } }) }),
     });
     let emitted = false;
     const wrapped = { ...req, onBlock: (b: Block) => { emitted = true; req.onBlock(b); } };

@@ -24,7 +24,7 @@ const steps = () => page.evaluate(() => [...document.querySelectorAll('#steps li
 const task = async (t, s) => { script = s; seen.length = 0; await call('say', t); for (let i = 0; i < 300; i++) { await sleep(100); if (await page.getAttribute('#shell', 'data-status') === 'idle') return; } throw new Error('still running'); };
 try {
   await sleep(2500); const st = await call('state'); console.log('platform', st.platform, st.version);
-  await call('set', { onboarded: true, provider: 'ollama', overlay: false }); await call('set', { baseUrl: 'http://127.0.0.1:8123/v1', model: 'm', mouseSpeed: 9 });
+  await call('set', { onboarded: true, askStart: false, provider: 'ollama', overlay: false }); await call('set', { baseUrl: 'http://127.0.0.1:8123/v1', model: 'm', mouseSpeed: 9 });
   try { await call('setKey', 'claude', 'secret-test'); console.log('key storage', (await call('state')).keys.claude); } catch (e) { console.log('key storage', e.message); }
   await task('list', [[{ use: 'list_windows' }], [{ text: 'ok' }]]); console.log('windows:', seen[1].messages.at(-1).content);
   await task('type', [[{ use: 'focus_window', input: { title: 'Notepad' } }, { use: 'type', input: { text: 'Hello from NoDive on Windows' } }, { use: 'key', input: { text: 'Return' } }, { use: 'type', input: { text: 'Namaste नमस्ते ₹500' } }], [{ use: 'read_screen' }], [{ text: 'ok' }]]);

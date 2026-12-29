@@ -212,6 +212,13 @@ function agentWith(turns: Turn[], run: AgentDeps['run'] = async () => ({ content
 const use = (id: string, name = 'left_click') => ({ type: 'tool_use', id, name, input: {} }) as Block;
 const until = (sig: AbortSignal) => new Promise<never>((_, no) => sig.addEventListener('abort', () => no(sig.reason)));
 
+test('agent: without a usable model a request fails once and does not start itself again', async () => {
+  const { a, log } = agentWith([]); (a as any).d.provider = () => { throw new Error('Enter the server address.'); };
+  const ends: any[] = []; a.on('done', d => { ends.push(d); if (ends.length > 4) a.stop(); }); // the stop keeps a runaway loop from hanging the tests
+  a.say('write a poem'); await new Promise(r => setTimeout(r, 50));
+  assert.equal(ends.length, 1); assert.match(ends[0].summary, /server address/); assert.equal(a.status, 'idle'); assert.deepEqual(log.filter(l => l === 'failed'), ['failed']);
+  a.say('try again'); await new Promise(r => setTimeout(r, 50)); assert.equal(ends.length, 2, 'a new request still runs');
+});
 test('agent: a batch stops at the first failure and every call gets a result', async () => {
   const { a, reqs, log, done } = agentWith([async r => { ['1', '2', '3'].forEach(i => r.onBlock(use(i))); return 'tools'; }, async r => { r.onBlock({ type: 'text', text: 'Done.' }); r.onText('Done.'); return 'end'; }], (() => { let n = 0; return async () => n++ === 1 ? { isError: true, content: [{ type: 'text', text: 'no' }] } : { acted: true, content: [{ type: 'text', text: 'OK' }] }; })());
   const d = done(); a.say('go'); const r = await d;
@@ -260,25 +267,27 @@ test('agent: suggestions end the task without another request, and the screen su
 });
 
 // ---- 2.0: files, web and wake word ----
-import { mkdtemp, mkdir as mk, readFile as rf, rename as mv, symlink, writeFile as wf } from 'node:fs/promises';
-import { tmpdir as tmpd } from 'node:os';
+import { mkdtemp, mkdir as mk, readFile as rf, rename as mv, rm as rmf, symlink, writeFile as wf } from 'node:fs/promises';
+import { after } from 'node:test';
 import { join } from 'node:path';
 import { Files } from '../services/filesystem/files.ts';
 import { cleanDiagram } from '../services/agent/diagram.ts';
 import { afterWakeWord } from '../services/voice/voice-activity.ts';
 
+// Not the system temp folder: on Windows that is inside AppData, which Files never opens.
+const boxes: string[] = []; after(() => Promise.all(boxes.map(b => rmf(b, { recursive: true, force: true }))));
 async function box() {
-  const root = await mkdtemp(join(tmpd(), 'dive-files-')); for (const d of ['Desktop', 'Documents', 'Downloads', 'bin', 'Other']) await mk(join(root, d));
+  await mk('dist-test', { recursive: true }); const root = await mkdtemp(join(process.cwd(), 'dist-test', 'dive-files-')); boxes.push(root); for (const d of ['Desktop', 'Documents', 'Downloads', 'bin', 'Other']) await mk(join(root, d));
   let n = 0; const f = new Files({ home: () => root, known: k => join(root, k[0].toUpperCase() + k.slice(1)), folders: () => 'Desktop, Documents', trash: p => mv(p, join(root, 'bin', `${n++}`)), backups: () => join(root, 'undo') });
   return { root, f, run: (name: string, i: object) => f.run(name, i, new AbortController().signal) };
 }
 test('files: limits, links and private files', async () => {
-  const { root, f } = await box(); await wf(join(root, 'Other/a.txt'), 'x'); await symlink(join(root, 'Other'), join(root, 'Desktop/link'));
+  const { root, f } = await box(); await wf(join(root, 'Other/a.txt'), 'x'); await symlink(join(root, 'Other'), join(root, 'Desktop/link'), 'junction'); // a junction needs no admin rights on Windows
   assert.equal(await f.check('read_file', { path: 'Desktop/new.txt' }), '');
   assert.match(await f.check('read_file', { path: '~/Other/a.txt' }), /outside/);
   assert.match(await f.check('read_file', { path: 'Desktop/../Other/a.txt' }), /outside/);
   assert.match(await f.check('write_file', { path: 'Desktop/link/b.txt' }), /outside/, 'a link cannot lead out');
-  for (const p of ['~/.ssh/config', 'Desktop/.env', 'Desktop/server.pem']) await assert.rejects(f.check('read_file', { path: p }), /private keys/);
+  for (const p of ['~/.ssh/config', '~/AppData/Local/x.txt', 'Desktop/.env', 'Desktop/server.pem']) await assert.rejects(f.check('read_file', { path: p }), /private keys/);
   await assert.rejects(f.check('delete_file', { path: 'Desktop' }), /cannot be deleted/);
   const wide = new Files({ home: () => root, known: () => root, folders: () => 'Documents, ~, /', trash: async () => {}, backups: () => root }); assert.deepEqual(wide.allowed(), [], 'the whole home folder is never allowed');
   await assert.rejects(async () => f.resolve('\\\\server\\share'), /Network/);

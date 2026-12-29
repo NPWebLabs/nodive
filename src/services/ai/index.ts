@@ -25,4 +25,4 @@ export function createProvider(s: Settings, apiKey: string): Provider {
 
 /** Models that give coordinates on a 0-1000 grid rather than in pixels. */
 export const usesThousandGrid = (s: Settings) =>
-  s.coordinates === 'auto' ? /gemini|qwen-?3|glm-4\.\d*v|glm-5v/i.test(s.model) : s.coordinates === 'thousand';
+  s.coordinates === 'auto' ? /gemini|qwen-?[34]|glm-4\.\d*v|glm-5v/i.test(s.model) : s.coordinates === 'thousand';

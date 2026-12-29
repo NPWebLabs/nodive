@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:">
+<title>NoDive Control</title>
+<link rel="stylesheet" href="control-style.css">
+</head>
+<body>
+<header>
+  <h1>NoDive Control</h1>
+  <nav id="tabs"><button data-view="live" aria-current="true">Live</button><button data-view="history">History</button><button data-view="settings">Settings</button></nav>
+  <span id="state" role="status"><i></i><b></b></span>
+  <button id="mic" aria-pressed="false">Turn microphone on</button>
+  <button id="take" hidden>Take control</button>
+  <button id="resume" class="go" hidden>Resume</button>
+  <button id="stop" class="stop" hidden>Stop</button>
+</header>
+<div id="approval" role="alertdialog" aria-labelledby="approval-title" hidden>
+  <h2 id="approval-title"></h2><p id="approval-reason"></p><ol id="approval-plan"></ol><p id="approval-app" class="soft"></p>
+  <div class="row"><button id="approve" class="go"></button><button id="decline"></button></div>
+</div>
+<main id="live">
+  <div class="col" id="work">
+    <section id="talk">
+      <h2>Conversation</h2>
+      <div id="lines" aria-live="polite"><p class="soft" id="hint">Click the robot and say what you want done, or type it here. NoDive starts working at once.</p></div>
+      <p id="partial" class="soft" hidden></p>
+      <div id="ideas" aria-label="Suggested next steps" hidden></div>
+      <form id="form"><input id="input" aria-label="What should NoDive do?" placeholder="What should NoDive do?" autocomplete="off"><button>Send</button></form>
+    </section>
+    <section id="steps-box">
+      <div class="head"><h2>What it is doing</h2><time id="clock"></time></div>
+      <p id="facts" class="soft"></p>
+      <ol id="plan" hidden></ol>
+      <ol id="steps"></ol><p id="no-steps" class="soft">No steps yet.</p>
+      <div id="proof" aria-label="Result" hidden><h2></h2><p></p><p class="soft"></p><img alt="The screen when the task ended" hidden></div>
+      <div class="row"><button id="undo" hidden>Undo the last edit</button></div>
+    </section>
+  </div>
+  <div class="col" id="rules">
+    <section>
+      <h2>How it works</h2>
+      <div id="modes" role="radiogroup" aria-label="Mode"><button role="radio" data-mode="preview">Preview</button><button role="radio" data-mode="guide">Guide</button><button role="radio" data-mode="background">Background</button><button role="radio" data-mode="drive">Drive</button></div>
+      <p id="mode-note" class="soft"></p>
+    </section>
+    <section>
+      <h2>What it may use</h2>
+      <div id="access"></div>
+      <p class="soft">“Ask” means once per task. With mouse and keyboard allowed, NoDive can still reach apps and pages by clicking.</p>
+    </section>
+    <section>
+      <h2>Approval</h2>
+      <label class="switch"><span>Ask me before a task starts</span><input type="checkbox" id="askStart"></label>
+      <label class="switch"><span>I can say “yes” or “start” instead of clicking</span><input type="checkbox" id="voiceStart"></label>
+      <label class="switch"><span>Ask before every click and key press</span><input type="checkbox" id="every"></label>
+      <p class="soft">Sending, buying, deleting and running commands always need a click here.</p>
+    </section>
+    <section>
+      <h2>Speed</h2>
+      <dl id="speed"></dl>
+      <div class="row"><button id="test-speed">Test model speed</button></div><p id="test-result" class="soft">Sends a drawn test picture six times to your model, not your screen.</p>
+    </section>
+    <section>
+      <h2>What it last saw</h2>
+      <img id="look" alt="The last screenshot NoDive sent to the model" hidden><p id="look-note" class="soft">Nothing since this window was opened.</p>
+    </section>
+  </div>
+</main>
+<div class="page" id="history" hidden>
+  <div id="history-speed" title="Middle value of your last 50 tasks, measured on this computer"></div><p id="load" class="soft"></p><p id="history-usage" class="soft"></p>
+  <div id="tasks"></div>
+  <div class="row"><button id="forget">Forget this conversation</button><button id="clear-history" class="danger">Clear history</button></div>
+</div>
+<div class="page" id="settings" hidden></div>
+<div class="page" id="welcome" hidden></div>
+<script type="module" src="control.js"></script>
+</body>
+</html>

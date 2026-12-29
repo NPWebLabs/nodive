@@ -30,7 +30,7 @@ function label(g, text, x, y) {
 
 // ---- The companion: an arrow that follows your pointer at rest, and flies to the spot NoDive is about to use ----
 const WORDS = { listening: 'Listening', thinking: 'Thinking', working: 'Working', paused: 'You have control', approval: 'Waiting for approval', done: 'Done' };
-const BESIDE = { x: 18, y: 14 }, NOSE = 113.3; // the drawn arrow points up and to the left; this turns its nose to 0 degrees
+const BESIDE = { x: 14, y: 13 }, NOSE = 113.3; // the drawn arrow points up and to the left; this turns its nose to 0 degrees
 const at = { x: innerWidth / 2, y: innerHeight / 2 };
 let shown = false, flight, bob;
 gsap.set(craft, { svgOrigin: '2 2' });
@@ -51,7 +51,7 @@ function land() { if (!calm) gsap.fromTo(rays, { scale: 0.3, opacity: 1, svgOrig
 /** At rest: keep close beside the user's pointer, with the ribbon showing only while it moves. */
 let rested, goal;
 /** Below and to the right of the pointer, or on the other side of it where the screen ends. */
-const beside = p => ({ x: p.x + (p.x > innerWidth - 66 ? -54 : BESIDE.x), y: p.y + (p.y > innerHeight - 62 ? -50 : BESIDE.y) });
+const beside = p => ({ x: p.x + (p.x > innerWidth - 42 ? -30 : BESIDE.x), y: p.y + (p.y > innerHeight - 40 ? -30 : BESIDE.y) });
 function glide(_time, ms) {
   const k = 1 - Math.exp(-Math.min(ms, 50) / 22), dx = goal.x - at.x, dy = goal.y - at.y;
   if (Math.hypot(dx, dy) < 0.4) { Object.assign(at, goal); gsap.ticker.remove(glide); } else { at.x += dx * k; at.y += dy * k; }
